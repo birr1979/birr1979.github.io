@@ -3,13 +3,19 @@
 
 // The contact form posts in the background to this Google Form. Responses (and the owner's email
 // notifications) stay inside Google; no email address is shown on the site.
-// Set this to a Google Form that accepts responses WITHOUT sign-in (Settings → Responses →
-// "Restrict to users…" and "Limit to 1 response" both OFF). Field ids come from the form's page.
-// Left null, the form shows a "being set up" note instead of pretending to send.
-const GOOGLE_FORM = null; /* {
-  action: 'https://docs.google.com/forms/d/e/<FORM_ID>/formResponse',
-  name: 'entry.…', email: 'entry.…', phone: 'entry.…', comments: 'entry.…',
-} */
+// Visitor messages go to this Google Form (Name, Email, Address, Phone number, Comments).
+// The form must accept responses WITHOUT sign-in: in the form's Settings → Responses,
+// "Limit to 1 response" and "Restrict to users…" must both be OFF. Flip `ready` to true only
+// after a test submission is recorded; until then the page says the form is being set up.
+const GOOGLE_FORM = {
+  ready: false,
+  action: 'https://docs.google.com/forms/d/e/1FAIpQLSf72IF-AoT93oJwQvhaZsso5O08q7nelfmUSPESmj-g_ix38w/formResponse',
+  name: 'entry.2005620554',
+  email: 'entry.1045781291',
+  address: 'entry.1065046570', // required in the form: we send the organization here
+  phone: 'entry.1166974658',
+  comments: 'entry.839337160',
+};
 
 const pages = [...document.querySelectorAll('.page')];
 const tabs = [...document.querySelectorAll('.tabs a')];
@@ -40,7 +46,7 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(form), note = document.getElementById('contactNote'), btn = form.querySelector('button');
   const org = (f.get('org') || '').trim();
-  if (!GOOGLE_FORM) {
+  if (!GOOGLE_FORM.ready) {
     note.className = 'small err';
     note.textContent = 'Our online form is being set up and will be ready very soon. Please check back shortly.';
     return;
