@@ -34,6 +34,8 @@ function show() {
 }
 addEventListener('hashchange', show);
 show();
+// The browser jumps to #home/#about itself after load; put the page back at the top of the tab.
+addEventListener('load', () => setTimeout(show, 0));
 
 document.getElementById('menuBtn').addEventListener('click', (e) => {
   const open = document.body.classList.toggle('menu-open');
@@ -72,3 +74,46 @@ form.addEventListener('submit', async (e) => {
     btn.disabled = false;
   }
 });
+
+// ---------- Scroll effects: progress bar, solid header, reveal-on-scroll, hero depth, count-up ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const progress = document.getElementById('progress');
+let ticking = false;
+function onScroll() {
+  ticking = false;
+  const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+  progress.style.setProperty('--p', max > 0 ? Math.min(1, y / max) : 0);
+  document.body.classList.toggle('scrolled', y > 12);
+  if (!calm && y < 900) document.documentElement.style.setProperty('--sy', y);
+}
+addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+addEventListener('hashchange', () => requestAnimationFrame(onScroll));
+onScroll();
+
+const REVEAL = '.page > h1, .page > .lead, .section-head, .work-strip .shot, .cards .card, .stats > div, .band, .industries, .project, '
+  + '.area, .leader, .mv-card, .split > div > p, .faq details, .contact, .contact-info li, .trust, .games-hero';
+if (!calm && 'IntersectionObserver' in window) {
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) {
+      e.target.classList.add('in');
+      seen.unobserve(e.target);
+      const n = e.target.querySelector('[data-count]');
+      if (n) countUp(n);
+    }
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  document.querySelectorAll(REVEAL).forEach((el) => {
+    // Stagger siblings in a grid so cards arrive one after another.
+    const sibs = [...el.parentElement.children].filter((c) => c.matches(REVEAL));
+    el.style.setProperty('--d', Math.min(sibs.indexOf(el), 6));
+    el.classList.add('reveal');
+    seen.observe(el);
+  });
+}
+function countUp(el) {
+  const end = Number(el.dataset.count), t0 = performance.now(), dur = 1100;
+  (function step(t) {
+    const k = Math.min(1, (t - t0) / dur);
+    el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
