@@ -24,6 +24,11 @@ document.getElementById('menuBtn').addEventListener('click', (e) => {
   e.currentTarget.setAttribute('aria-expanded', String(open));
 });
 document.getElementById('year').textContent = new Date().getFullYear();
+if (CONTACT_EMAIL) {
+  const link = document.getElementById('emailLink');
+  link.href = `mailto:${CONTACT_EMAIL}`; link.textContent = CONTACT_EMAIL;
+  document.getElementById('emailCard').hidden = false;
+}
 
 document.getElementById('contactForm').addEventListener('submit', (e) => {
   e.preventDefault();
