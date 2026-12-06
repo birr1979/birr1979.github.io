@@ -244,3 +244,8 @@ h1, h2 { letter-spacing: -.018em; }
 .mv-card h3 { margin-top: 0; }
 
 @media (max-width: 1080px) and (min-width: 861px) { .work-strip { grid-template-columns: repeat(2, 1fr); } }
+.install { border: 1px solid #c9d1de; background: #fff; color: var(--navy); font: 700 14px/1 inherit; padding: 10px 18px; border-radius: 999px; cursor: pointer; }
+.install:hover { border-color: var(--gold); }
+@media (display-mode: standalone) { .install { display: none; } }
+/* Installed app on iPhone/iPad: the status bar overlays the page, so push the header below it. */
+@media (display-mode: standalone) { .bar { padding-top: max(12px, env(safe-area-inset-top)); } }

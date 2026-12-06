@@ -117,3 +117,16 @@ function countUp(el) {
     if (k < 1) requestAnimationFrame(step);
   })(t0);
 }
+
+// ---------- Installable app: offline support and an "Install the app" button where the browser allows it ----------
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
+let installPrompt = null;
+const installBtn = document.getElementById('installBtn');
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; installBtn.hidden = false; });
+installBtn.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null; installBtn.hidden = true;
+});
+addEventListener('appinstalled', () => { installBtn.hidden = true; });
