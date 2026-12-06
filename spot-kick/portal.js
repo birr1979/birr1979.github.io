@@ -3,6 +3,8 @@
 //   Portal.midgame()  -> Promise<void>     (ad between matches; resolves when done or skipped)
 //   Portal.rewarded() -> Promise<boolean>  (ad for a reward; true = give the reward)
 //   Portal.celebrate()                      (big moment, e.g. a cup win)
+//   Portal.getItem(k) / Portal.setItem(k,v)  (saved data; CrazyGames Data Module when available)
+//   Portal.on('audio', (muted) => ...)        (the portal muted/unmuted the game; also Portal.siteMuted)
 // window.SPOTKICK_PORTAL is set by build.py: 'none' | 'poki' | 'crazygames'.
 // Check each portal's current SDK docs before submitting; both change from time to time.
 'use strict';
@@ -13,8 +15,9 @@ const Portal = (() => {
     crazygames: 'https://sdk.crazygames.com/crazygames-sdk-v3.js',
   };
   let sdk = null, playing = false;
-  const listeners = { pause: [], resume: [] };
-  const emit = (e) => listeners[e].forEach((f) => { try { f(); } catch (err) { console.warn(err); } });
+  const listeners = { pause: [], resume: [], audio: [] };
+  const emit = (e, arg) => listeners[e].forEach((f) => { try { f(arg); } catch (err) { console.warn(err); } });
+  let siteMuted = false; // the portal's own "mute audio" setting (CrazyGames)
 
   function load(src) {
     return new Promise((res, rej) => {
@@ -29,7 +32,14 @@ const Portal = (() => {
     try {
       await load(SRC[kind]);
       if (kind === 'poki') { await window.PokiSDK.init(); sdk = window.PokiSDK; }
-      if (kind === 'crazygames') { await window.CrazyGames.SDK.init(); sdk = window.CrazyGames.SDK; sdk.game.loadingStart(); }
+      if (kind === 'crazygames') {
+        await window.CrazyGames.SDK.init(); sdk = window.CrazyGames.SDK; sdk.game.loadingStart();
+        try {
+          siteMuted = !!(sdk.game.settings && sdk.game.settings.muteAudio);
+          if (siteMuted) emit('audio', true);
+          sdk.game.addSettingsChangeListener((st) => { siteMuted = !!(st && st.muteAudio); emit('audio', siteMuted); });
+        } catch (e) { /* older SDK: no audio setting */ }
+      }
     } catch (err) { console.warn('Portal SDK unavailable, playing without ads.', err); sdk = null; }
   }
 
@@ -77,14 +87,25 @@ const Portal = (() => {
     } catch (e) { emit('resume'); return false; }
   }
 
+  // Saved data: CrazyGames' Data Module (follows the player's CrazyGames account), else this browser.
+  function getItem(key) {
+    try { if (sdk && kind === 'crazygames' && sdk.data) return sdk.data.getItem(key); } catch (e) { /* fall back */ }
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function setItem(key, value) {
+    try { if (sdk && kind === 'crazygames' && sdk.data) { sdk.data.setItem(key, value); return; } } catch (e) { /* fall back */ }
+    try { localStorage.setItem(key, value); } catch (e) { /* private mode */ }
+  }
+
   function celebrate() {
     if (!sdk) return;
     try { if (kind === 'crazygames') sdk.game.happytime(); } catch (e) { /* ignore */ }
   }
 
   return {
-    kind, init, loaded, playStart, playStop, midgame, rewarded, celebrate,
+    kind, init, loaded, playStart, playStop, midgame, rewarded, celebrate, getItem, setItem,
     get hasAds() { return !!sdk; },
+    get siteMuted() { return siteMuted; },
     on: (e, f) => listeners[e].push(f),
   };
 })();

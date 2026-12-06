@@ -23,7 +23,9 @@
   // ---------- Saved progress ----------
   const KEY = 'spotkick:v1';
   const store = Object.assign({ cups: 0, goals: 0, saves: 0, team: 'Brazil', muted: false }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode */ } };
+  const save = () => Portal.setItem(KEY, JSON.stringify(store));
+  // Silent if the player muted the game, or the portal (CrazyGames settings) muted it.
+  const quiet = () => store.muted || Portal.siteMuted;
 
   // ---------- Canvas ----------
   const cv = document.getElementById('game'), ctx = cv.getContext('2d');
@@ -53,7 +55,7 @@
     function ensure() {
       if (ac) { if (ac.state === 'suspended' && !paused) ac.resume(); return; }
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      ac = new AC(); master = ac.createGain(); master.gain.value = store.muted ? 0 : 0.8; master.connect(ac.destination);
+      ac = new AC(); master = ac.createGain(); master.gain.value = quiet() ? 0 : 0.8; master.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
       const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const src = ac.createBufferSource(); src.buffer = noise; src.loop = true;
@@ -140,7 +142,8 @@
   const muteBtn = $('mute');
   function paintMute() { muteBtn.textContent = store.muted ? '🔇' : '🔊'; }
   paintMute();
-  muteBtn.addEventListener('click', () => { store.muted = !store.muted; save(); Sound.ensure(); Sound.setMuted(store.muted); paintMute(); });
+  muteBtn.addEventListener('click', () => { store.muted = !store.muted; save(); Sound.ensure(); Sound.setMuted(quiet()); paintMute(); });
+  Portal.on('audio', () => Sound.setMuted(quiet()));
 
   // Team picker
   const teamsEl = $('teams');
@@ -603,7 +606,18 @@
   // ---------- Start ----------
   resetKeeper();
   S.opp = TEAMS[1];
-  Portal.init().then(() => { Portal.loaded(); });
+  Portal.init().then(() => {
+    // On CrazyGames the saved stats live in their Data Module; pick them up once the SDK is ready.
+    try {
+      const saved = JSON.parse(Portal.getItem(KEY) || 'null');
+      if (saved) {
+        Object.assign(store, saved);
+        if (S.screen === 'menu') S.team = TEAMS.find((t) => t.name === store.team) || S.team;
+        paintTeams(); paintStats(); paintMute(); Sound.setMuted(quiet());
+      }
+    } catch (e) { /* keep defaults */ }
+    Portal.loaded();
+  });
   requestAnimationFrame(frame);
 
   // Test hook (used by the automated test only).
