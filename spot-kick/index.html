@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Spot Kick Cup</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Spot Kick Cup: a penalty shootout tournament. Aim, power up and score, then dive to save. Win four rounds to lift the cup.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script>window.SPOTKICK_PORTAL = 'none';</script>
+</head>
+<body>
+  <canvas id="game" aria-label="Penalty shootout pitch"></canvas>
+
+  <!-- Score bar -->
+  <div id="hud" hidden>
+    <div class="row" id="rowMe"><i class="kit"></i><b class="nm"></b><span class="dots"></span><b class="sc">0</b></div>
+    <div class="stage" id="stage"></div>
+    <div class="row" id="rowThem"><i class="kit"></i><b class="nm"></b><span class="dots"></span><b class="sc">0</b></div>
+  </div>
+  <div id="tip" hidden></div>
+  <div id="banner" hidden></div>
+  <button id="mute" class="icon-btn" aria-label="Sound on/off">🔊</button>
+
+  <!-- Title -->
+  <section id="menu" class="screen">
+    <div class="panel">
+      <p class="eyebrow">Penalty shootout tournament</p>
+      <h1>Spot Kick <span>Cup</span></h1>
+      <p class="sub">Pick your country. Win four shootouts to lift the cup.</p>
+      <div id="teams" class="teams" role="listbox" aria-label="Choose your team"></div>
+      <button id="play" class="btn big">Play</button>
+      <p class="how"><b>Shoot:</b> aim at the goal, hold to power up, release in the green.<br><b>Save:</b> watch the shooter, then tap where to dive.</p>
+      <p class="stats" id="stats"></p>
+    </div>
+  </section>
+
+  <!-- Between matches / result -->
+  <section id="card" class="screen" hidden>
+    <div class="panel">
+      <p class="eyebrow" id="cardEyebrow"></p>
+      <h2 id="cardTitle"></h2>
+      <p class="sub" id="cardText"></p>
+      <div class="bracket" id="bracket"></div>
+      <div class="btns" id="cardBtns"></div>
+    </div>
+  </section>
+
+  <div id="confetti" aria-hidden="true"></div>
+  <script src="portal.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // Offline support for the business site only. Bump CACHE whenever a site file changes.
-// Home Games (/Home_game/) and MUYA (/learn/) have their own setup, so this worker leaves them alone.
-const CACHE = 'birrprotech-v1';
+// Only the home page and its files are handled; every other page (Home Games, MUYA, Spot Kick, redirect stubs) goes straight to the network.
+const CACHE = 'birrprotech-v2';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/favicon.svg', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -16,8 +16,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  if (/^\/(Home_game|learn)(\/|$)/.test(url.pathname)) return;
+  if (/^\/(Home_game|learn|spot-kick)(\/|$)/.test(url.pathname)) return;
   if (req.mode === 'navigate') {
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
     // Pages: always try the network first so visitors see the latest site.
     e.respondWith(fetch(req).then((res) => {
       const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); return res;
