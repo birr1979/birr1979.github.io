@@ -163,3 +163,6 @@ a.card:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(13, 27,
 @media (max-width: 1000px) { .cards.services.four { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 860px) { .steps { grid-template-columns: 1fr !important; } .why .ticks { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .cards.services.four { grid-template-columns: 1fr; } }
+.cards.ent { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1000px) { .cards.ent { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .cards.ent { grid-template-columns: 1fr; } }
