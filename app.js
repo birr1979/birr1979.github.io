@@ -5,7 +5,7 @@
 // notifications) stay inside Google; no email address is shown on the site.
 // Set this to a Google Form that accepts responses WITHOUT sign-in (Settings → Responses →
 // "Restrict to users…" and "Limit to 1 response" both OFF). Field ids come from the form's page.
-// Left null, the form shows a "call us" note instead of pretending to send.
+// Left null, the form shows a "being set up" note instead of pretending to send.
 const GOOGLE_FORM = null; /* {
   action: 'https://docs.google.com/forms/d/e/<FORM_ID>/formResponse',
   name: 'entry.…', email: 'entry.…', phone: 'entry.…', comments: 'entry.…',
@@ -42,7 +42,7 @@ form.addEventListener('submit', async (e) => {
   const org = (f.get('org') || '').trim();
   if (!GOOGLE_FORM) {
     note.className = 'small err';
-    note.textContent = 'Our online form is being upgraded. Please call 301-728-0161 (Mon–Fri, 9–6 Eastern) and we will gladly help.';
+    note.textContent = 'Our online form is being set up and will be ready very soon. Please check back shortly.';
     return;
   }
   const data = new URLSearchParams({
@@ -61,7 +61,7 @@ form.addEventListener('submit', async (e) => {
     note.textContent = '✅ Thank you! Your message was sent. We usually reply within one business day.';
   } catch {
     note.className = 'small err';
-    note.textContent = 'Sorry, the message could not be sent. Please check your connection and try again, or call us.';
+    note.textContent = 'Sorry, the message could not be sent. Please check your connection and try again.';
   } finally {
     btn.disabled = false;
   }
