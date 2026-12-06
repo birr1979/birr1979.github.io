@@ -8,7 +8,7 @@
 // "Limit to 1 response" and "Restrict to users…" must both be OFF. Flip `ready` to true only
 // after a test submission is recorded; until then the page says the form is being set up.
 const GOOGLE_FORM = {
-  ready: false,
+  ready: true,
   action: 'https://docs.google.com/forms/d/e/1FAIpQLSf72IF-AoT93oJwQvhaZsso5O08q7nelfmUSPESmj-g_ix38w/formResponse',
   name: 'entry.2005620554',
   email: 'entry.1045781291',
