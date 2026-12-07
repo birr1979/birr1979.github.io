@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Type Truck</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Type Truck: run a street food truck by typing. Type each customer's order before they lose patience, earn tips and upgrade your truck.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script>window.GAME_PORTAL = 'none';</script>
+</head>
+<body>
+  <canvas id="game" aria-label="Food truck street"></canvas>
+
+  <!-- Top bar during a day -->
+  <div id="hud" hidden>
+    <span id="hDay" class="pill">Day 1</span>
+    <span id="hHearts" class="pill hearts"></span>
+    <span id="hCoins" class="pill coins">0</span>
+    <span id="hCombo" class="pill combo" hidden></span>
+  </div>
+  <button id="brew" class="brew" hidden>☕ Slow brew <b id="brewN"></b></button>
+  <div id="banner" hidden></div>
+  <button id="mute" class="icon-btn" aria-label="Sound on/off">🔊</button>
+  <button id="pause" class="icon-btn second" aria-label="Pause" hidden>⏸</button>
+
+  <!-- On-screen keyboard (touch devices) -->
+  <div id="kb" hidden></div>
+
+  <!-- Title -->
+  <section id="menu" class="screen">
+    <div class="panel">
+      <p class="eyebrow">A typing game</p>
+      <h1>Type <span>Truck</span></h1>
+      <p class="sub">Customers line up at your food truck. Type their order to serve it before they run out of patience.</p>
+      <div class="btns">
+        <button id="play" class="btn big">Open the truck</button>
+        <button id="shopBtn" class="btn ghost">Upgrades</button>
+      </div>
+      <p class="how">Just start typing: the first letter picks the customer. Fast, clean typing earns bigger tips.</p>
+      <p class="stats" id="stats"></p>
+    </div>
+  </section>
+
+  <!-- Day results / game over -->
+  <section id="card" class="screen" hidden>
+    <div class="panel">
+      <p class="eyebrow" id="cardEyebrow"></p>
+      <h2 id="cardTitle"></h2>
+      <div class="grid" id="cardGrid"></div>
+      <p class="sub" id="cardText"></p>
+      <div class="btns" id="cardBtns"></div>
+    </div>
+  </section>
+
+  <!-- Upgrades -->
+  <section id="shop" class="screen" hidden>
+    <div class="panel">
+      <p class="eyebrow">Upgrades</p>
+      <h2>Improve your truck</h2>
+      <p class="sub">Coins: <b id="shopCoins">0</b></p>
+      <div class="ups" id="ups"></div>
+      <div class="btns"><button id="shopBack" class="btn">Done</button></div>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="paused" class="screen" hidden>
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="btns"><button id="resume" class="btn big">Resume</button><button id="quit" class="btn ghost">End the day</button></div>
+    </div>
+  </section>
+
+  <script src="portal.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
