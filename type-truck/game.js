@@ -393,7 +393,7 @@
 
   // ---------- Screens ----------
   let lastCard = null;
-  function showOnly(id) { ['menu', 'card', 'shop', 'paused'].forEach((s) => { $(s).hidden = s !== id; }); }
+  function showOnly(id) { ['menu', 'card', 'shop', 'paused', 'help'].forEach((s) => { $(s).hidden = s !== id; }); }
   function card(spec) { lastCard = spec; showCard(); }
   function showCard() {
     const s = lastCard; showOnly('card'); $('hud').hidden = true;
@@ -443,7 +443,18 @@
     badge($('shopBtn'));
     $('stats').textContent = store.bestDay ? `Best day: ${store.bestDay}  ·  Best WPM: ${store.bestWpm}  ·  🪙 ${store.coins}` : (store.coins ? `🪙 ${store.coins}` : '');
   }
-  $('play').addEventListener('click', () => { Sound.ensure(); startRun(); });
+  // How to play: shown once before the very first shift, and any time from the title or pause screen.
+  let helpBack = null;
+  function showHelp(back) { helpBack = back; showOnly('help'); $('helpGo').textContent = back === startRun ? "Got it: let's go!" : 'Got it!'; $('help').scrollTop = 0; }
+  function closeHelp() {
+    store.seenHelp = true; save();
+    const back = helpBack; helpBack = null; back();
+  }
+  function openTruck() { Sound.ensure(); if (store.seenHelp) startRun(); else showHelp(startRun); }
+  $('play').addEventListener('click', openTruck);
+  $('helpBtn').addEventListener('click', () => { Sound.ensure(); showHelp(toMenu); });
+  $('helpBtn2').addEventListener('click', () => showHelp(() => showOnly('paused')));
+  $('helpGo').addEventListener('click', closeHelp);
 
   function setPaused(p) {
     paused = p;
@@ -512,9 +523,11 @@
   // ---------- Keyboard input ----------
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!$('help').hidden) { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeHelp(); } return; }
     if (e.key === 'Escape') { if (paused) resumeGame(); else pauseGame(); return; }
     if (!playing) {
-      if (e.key === 'Enter' && !$('menu').hidden) { e.preventDefault(); Sound.ensure(); startRun(); }
+      if (e.key === 'Enter' && !$('menu').hidden) { e.preventDefault(); openTruck(); }
+      else if (e.key === 'Enter' && !$('help').hidden) { e.preventDefault(); closeHelp(); }
       return;
     }
     if (e.key === 'Enter') { e.preventDefault(); useBrew(); return; }

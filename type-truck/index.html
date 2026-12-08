@@ -38,6 +38,7 @@
         <button id="play" class="btn big">Open the truck</button>
         <button id="shopBtn" class="btn ghost">Upgrades</button>
       </div>
+      <button id="helpBtn" class="link">❓ How to play</button>
       <p class="how">Just start typing: the first letter picks the customer. Fast, clean typing earns bigger tips.</p>
       <p class="stats" id="stats"></p>
     </div>
@@ -67,11 +68,32 @@
     </div>
   </section>
 
+  <!-- How to play -->
+  <section id="help" class="screen" hidden>
+    <div class="panel">
+      <p class="eyebrow">How to play</p>
+      <h2>Serve by typing!</h2>
+      <div class="demo" aria-hidden="true">
+        <div class="bub"><span class="em">🍕</span><span class="w"><b class="ok">pi</b><b class="next">z</b>za</span><span class="bar"><i></i></span></div>
+      </div>
+      <ol class="steps">
+        <li><span>⌨️</span><div><b>Type the order</b> in a customer's speech bubble. Just start typing: the <b class="o">orange first letter</b> picks the customer.</div></li>
+        <li><span>⏳</span><div><b>Be quick.</b> When the patience bar runs out, the customer walks off and you lose a ❤️. No hearts left = shift over.</div></li>
+        <li><span>🔥</span><div><b>No mistakes, in a row</b> builds a combo for bigger tips. A wrong key breaks the combo.</div></li>
+        <li><span>🪙</span><div><b>Spend coins</b> on upgrades between days. Every day gets busier, from morning to night.</div></li>
+      </ol>
+      <p class="keys desk"><kbd>A–Z</kbd> <kbd>Space</kbd> type &nbsp;·&nbsp; <kbd>Enter</kbd> slow brew &nbsp;·&nbsp; <kbd>Esc</kbd> pause</p>
+      <p class="keys touch">📱 Tap the letters on the on-screen keyboard. ⏸ pauses.</p>
+      <div class="btns"><button id="helpGo" class="btn big">Got it!</button></div>
+    </div>
+  </section>
+
   <!-- Pause -->
   <section id="paused" class="screen" hidden>
     <div class="panel">
       <h2>Paused</h2>
       <div class="btns"><button id="resume" class="btn big">Resume</button><button id="quit" class="btn ghost">End the day</button></div>
+      <button id="helpBtn2" class="link">❓ How to play</button>
     </div>
   </section>
 
