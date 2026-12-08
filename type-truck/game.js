@@ -106,6 +106,30 @@
     ['waffle stack', '🧇'], ['pasta bowl', '🍝'], ['quick snack', '🥨'], ['jelly donut', '🍩'], ['onion rings', '🧅'], ['tuna roll', '🍣'],
     ['egg sandwich', '🥪'], ['veggie burger', '🍔']];
 
+  // ---------- Holiday seasons: picked from the player's date (preview with ?season=xmas, ?season=none) ----------
+  const SEASONS = {
+    xmas: { name: 'Holiday', icon: '🎄', hat: 'santa', fall: 'snow', lights: ['#ef4444', '#22c55e', '#fde047', '#ffffff'],
+      treats: [['cocoa', '☕'], ['eggnog', '🥛'], ['cookies', '🍪'], ['pudding', '🍮'], ['gingerbread', '🍪'], ['peppermint', '🍬'], ['chestnuts', '🌰'],
+        ['candy cane', '🍬'], ['hot cocoa', '☕'], ['fruit cake', '🍰'], ['yule log', '🍫']] },
+    valentine: { name: "Valentine's", icon: '💝', hat: 'hearts', fall: 'hearts', lights: ['#ff6b9d', '#ff3d6e', '#ffffff', '#ffb3c7'],
+      treats: [['fudge', '🍫'], ['truffle', '🍫'], ['cherries', '🍒'], ['strawberries', '🍓'], ['red velvet', '🍰'], ['heart cookie', '🍪'], ['pink lemonade', '🍹']] },
+    spring: { name: 'Spring', icon: '🌸', hat: 'bunny', fall: 'petals', lights: ['#f9a8d4', '#a7f3d0', '#fde68a', '#c4b5fd'],
+      treats: [['muffin', '🧁'], ['jelly', '🍬'], ['crepes', '🥞'], ['carrot cake', '🥕'], ['jelly beans', '🍬'], ['hot cross bun', '🍞'], ['lemon cake', '🍋']] },
+    summer: { name: 'Summer', icon: '☀️', hat: 'shades', fall: null, lights: ['#38bdf8', '#facc15', '#fb7185', '#4ade80'],
+      treats: [['slushie', '🍧'], ['lemonade', '🍋'], ['popsicle', '🍭'], ['watermelon', '🍉'], ['snow cone', '🍧'], ['iced coffee', '🧋'], ['fruit cup', '🍓']] },
+    halloween: { name: 'Halloween', icon: '🎃', hat: 'witch', fall: 'bats', lights: ['#f97316', '#a855f7', '#84cc16', '#f97316'],
+      treats: [['toffee', '🍬'], ['goblin', '🧁'], ['candy', '🍬'], ['pumpkin pie', '🥧'], ['candy corn', '🍬'], ['caramel apple', '🍎'], ['spooky soup', '🍲']] },
+    harvest: { name: 'Harvest', icon: '🍂', hat: null, fall: 'leaves', lights: ['#f59e0b', '#ea580c', '#facc15', '#b45309'],
+      treats: [['cider', '🧃'], ['yams', '🍠'], ['pecan pie', '🥧'], ['corn bread', '🌽'], ['apple cider', '🧃'], ['sweet potato', '🍠'], ['mashed potato', '🥔']] },
+  };
+  const season = (() => {
+    const q = new URLSearchParams(location.search).get('season');
+    if (q) return SEASONS[q] || null;
+    const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); // e.g. 1225 = 25 December
+    return md >= 1201 || md <= 106 ? SEASONS.xmas : md >= 207 && md <= 215 ? SEASONS.valentine : md >= 320 && md <= 425 ? SEASONS.spring
+      : md >= 621 && md <= 831 ? SEASONS.summer : md >= 1010 && md <= 1101 ? SEASONS.halloween : md >= 1102 && md <= 1130 ? SEASONS.harvest : null;
+  })();
+
   // ---------- Upgrades ----------
   const UPS = {
     bench: { icon: '🪑', name: 'Comfy bench', desc: 'Customers wait 12% longer per level.', cost: [40, 90, 180, 320, 500] },
@@ -127,7 +151,7 @@
   function person(extra) {
     return Object.assign({
       skin: rnd(SKIN), shirt: rnd(SHIRT), hair: rnd(HAIR), pants: rnd(PANTS), shoe: rnd(SHOE), style: rnd(STYLES),
-      hat: Math.random() < 0.22 ? rnd(['cap', 'beanie']) : null, glasses: Math.random() < 0.22, phones: Math.random() < 0.12,
+      hat: season && season.hat && Math.random() < 0.3 ? season.hat : Math.random() < 0.2 ? rnd(['cap', 'beanie']) : null, glasses: Math.random() < 0.22, phones: Math.random() < 0.12,
       h: 0.92 + Math.random() * 0.18, wd: 0.9 + Math.random() * 0.22, phase: Math.random() * 6, blink: Math.random() * 4,
       shake: 0, fed: null, dust: 0, pop: 0,
     }, extra);
@@ -171,23 +195,33 @@
     $('brew').hidden = store.up.brew === 0;
     showKb(true);
     banner(`Day ${n} · ${SKIES[(n - 1) % SKIES.length].name}`, 'good');
+    const TIPS = { 2: '🥞 New: longer orders!', 3: '🍦 New: two-word orders. Press SPACE between the words!', 5: '🌙 Night shift: the busiest crowd yet!' };
+    if (n === 1 && season) tip(`${season.icon} ${season.name} treats on the menu: +50% coins!`);
+    else if (TIPS[n]) tip(TIPS[n]); else if (n > 1) tip('⚡ Busier today: customers are less patient!');
     amb.length = 0; parts.length = 0;
     playing = true; paused = false;
     Portal.playStart(); Sound.startMusic();
     paintHud(); if (healed) kick($('hHearts'), 'bump');
   }
 
-  function pickOrder() {
+  function pickOrder(slot) {
     const [a, b] = D.P.mix, r = Math.random();
     const pool = r < a ? T1 : r < a + b ? T2 : T3;
     const used = new Set(D.list.filter((c) => c.state === 'walk' || c.state === 'wait').map((c) => c.word[0]));
     const recent = new Set(D.list.slice(-6).map((c) => c.word));
+    // The two upper-row bubbles (slots 1 and 3) sit side by side: only one of them may hold a long order.
+    const other = (slot === 1 || slot === 3) && D.list.find((c) => (c.state === 'walk' || c.state === 'wait') && c.slot === 4 - slot);
+    const fits = (w) => !other || (other.word.length < 10 && w.length < 10) || w.length < 8;
+    if (season && Math.random() < 0.3) { // a holiday treat, sized for the day
+      const ok = season.treats.filter(([w]) => (D.P.mix[2] > 0 || !w.includes(' ')) && (D.P.mix[1] > 0 || w.length <= 6) && !used.has(w[0]) && !recent.has(w) && fits(w));
+      if (ok.length) return [...rnd(ok), true];
+    }
     for (let i = 0; i < 40; i++) {
       const o = rnd(pool);
-      if (!used.has(o[0][0]) && !recent.has(o[0])) return o;
+      if (!used.has(o[0][0]) && !recent.has(o[0]) && fits(o[0])) return o;
     }
     // Fall back to any order with a free first letter.
-    const all = T1.concat(T2, T3).filter((o) => !used.has(o[0][0]));
+    const all = T1.concat(T2, T3).filter((o) => !used.has(o[0][0]) && fits(o[0]));
     return all.length ? rnd(all) : null;
   }
 
@@ -195,10 +229,10 @@
     const taken = new Set(D.list.filter((c) => c.state === 'walk' || c.state === 'wait').map((c) => c.slot));
     const free = [0, 1, 2, 3].filter((i) => !taken.has(i));
     if (!free.length) return false;
-    const o = pickOrder(); if (!o) return false;
     const slot = free[Math.floor(Math.random() * free.length)];
+    const o = pickOrder(slot); if (!o) return false;
     D.list.push(person({
-      word: o[0], emoji: o[1], slot, x: VR + 60 + Math.random() * 40, state: 'walk', typed: 0,
+      word: o[0], emoji: o[1], treat: !!o[2], slot, x: VR + 60 + Math.random() * 40, state: 'walk', typed: 0,
       patience: D.P.patience * (1 + o[0].length / 22), max: D.P.patience * (1 + o[0].length / 22),
     }));
     D.spawned++;
@@ -234,7 +268,7 @@
     const frac = Math.max(0, c.patience / c.max);
     D.combo++; D.bestCombo = Math.max(D.bestCombo, D.combo);
     const mult = (1 + 0.15 * store.up.tips) * (1 + Math.min(D.combo - 1, 10) * 0.1);
-    const coins = Math.round((4 + c.word.replace(/ /g, '').length) * (0.6 + frac) * mult);
+    const coins = Math.round((4 + c.word.replace(/ /g, '').length) * (0.6 + frac) * mult * (c.treat ? 1.5 : 1));
     D.coins += coins; D.served++; R.served++;
     c.state = 'fed'; c.fed = 0;
     fx.push({ kind: 'food', emoji: c.emoji, x0: 250, y0: 372, x1: c.x - 30, y1: GROUND - 150, t: 0 });
@@ -243,8 +277,8 @@
     burst(c.x, BUBBLE_Y[c.slot] + 10, 14, 'spark', ['#ffd23f', '#ffffff', '#7ee081', '#6bcbff']);
     for (let i = 0; i < Math.min(8, 2 + Math.round(coins / 6)); i++) parts.push({ kind: 'coin', x0: c.x, y0: BUBBLE_Y[c.slot], t: -i * 0.06, life: 0.6 });
     chefT = 0.35;
-    const praise = !c.missed && c.word.length >= 6 ? 'Perfect!' : frac > 0.7 ? 'Speedy!' : null;
-    if (praise) fx.push({ kind: 'text', text: praise, x: c.x, y: BUBBLE_Y[c.slot] - 90, t: 0, color: praise === 'Perfect!' ? '#7ee081' : '#6bcbff', size: 26 });
+    const praise = c.treat ? `${season.icon} Treat bonus!` : !c.missed && c.word.length >= 6 ? 'Perfect!' : frac > 0.7 ? 'Speedy!' : null;
+    if (praise) fx.push({ kind: 'text', text: praise, x: c.x, y: BUBBLE_Y[c.slot] - 90, t: 0, color: c.treat ? '#ff9ff3' : praise === 'Perfect!' ? '#7ee081' : '#6bcbff', size: 26 });
     if (D.combo >= 3 && D.combo % 3 === 0) {
       banner(`Combo ×${D.combo}!`, 'good small'); Sound.combo();
       burst(c.x, 160, 36, 'conf', ['#ff6b6b', '#ffd93d', '#6bcbff', '#7ee081', '#ff9ff3']);
@@ -343,7 +377,7 @@
     store.bestWpm = Math.max(store.bestWpm, wpm()); R.bestWpm = Math.max(R.bestWpm, wpm());
     save();
   }
-  function stopPlay() { playing = false; Sound.stopMusic(); Portal.playStop(); showKb(false); $('pause').hidden = true; $('brew').hidden = true; }
+  function stopPlay() { $('tip').hidden = true; playing = false; Sound.stopMusic(); Portal.playStop(); showKb(false); $('pause').hidden = true; $('brew').hidden = true; }
 
   function endDay() {
     const before = { wpm: store.bestWpm, day: store.bestDay };
@@ -439,14 +473,91 @@
   $('shopBtn').addEventListener('click', () => { Sound.ensure(); openShop(toMenu); });
 
   function toMenu() { showOnly('menu'); paintMenu(); }
+  if (season) {
+    document.querySelector('#menu .eyebrow').textContent = `${season.icon} ${season.name} edition · a typing game`;
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="d">Now</span><span class="mini big">${season.icon}🎁</span><div><b>${season.name} treats!</b> Orders with a ${season.icon} badge pay <b>+50% coins</b>.</div>`;
+    $('hp2').querySelector('.chal').prepend(li);
+  }
   function paintMenu() {
     badge($('shopBtn'));
     $('stats').textContent = store.bestDay ? `Best day: ${store.bestDay}  ·  Best WPM: ${store.bestWpm}  ·  🪙 ${store.coins}` : (store.coins ? `🪙 ${store.coins}` : '');
   }
   // How to play: shown once before the very first shift, and any time from the title or pause screen.
   let helpBack = null;
-  function showHelp(back) { helpBack = back; showOnly('help'); $('helpGo').textContent = back === startRun ? "Got it: let's go!" : 'Got it!'; $('help').scrollTop = 0; }
+  function showHelp(back) { helpBack = back; showOnly('help'); $('helpGo').textContent = back === startRun ? "Got it: let's go!" : 'Got it!'; helpPage(1); }
+  function helpPage(n) {
+    $('hp1').hidden = n !== 1; $('hp2').hidden = n !== 2;
+    $('helpNext').hidden = n !== 1; $('helpGo').hidden = n !== 2; $('helpBackBtn').hidden = n !== 2;
+    $('hd1').classList.toggle('on', n === 1); $('hd2').classList.toggle('on', n === 2);
+    $('help').scrollTop = 0;
+    if (n === 1) demo.start(); else demo.stop();
+  }
+  $('helpNext').addEventListener('click', () => { Sound.ensure(); Sound.pop(); helpPage(2); });
+  $('helpBackBtn').addEventListener('click', () => helpPage(1));
+
+  // Animated demo on the help screen: a keyboard like the player's own types two orders, with one wrong key.
+  const demo = (() => {
+    const kbEl = $('dkb'), finger = $('dfinger'), cap = $('dcap'), bubs = { taco: $('dbT'), pizza: $('dbP') };
+    const keys = {};
+    let run = 0, built = '';
+    function build() {
+      const mode = touchUser ? 'phone' : 'desk';
+      if (built === mode) return; built = mode;
+      kbEl.className = `dkb ${mode}`;
+      kbEl.querySelectorAll('.r').forEach((r) => r.remove());
+      ['qwertyuiop', 'asdfghjkl', 'zxcvbnm', ' '].forEach((row) => {
+        const r = document.createElement('div'); r.className = 'r';
+        for (const k of row) { const b = document.createElement('span'); b.className = k === ' ' ? 'k sp' : 'k'; b.textContent = k === ' ' ? (mode === 'phone' ? 'space' : '') : k; keys[k] = b; r.appendChild(b); }
+        kbEl.insertBefore(r, finger);
+      });
+    }
+    function paint(word, typed, target) {
+      const b = bubs[word];
+      b.classList.toggle('tgt', target);
+      b.querySelector('.w').innerHTML = [...word].map((ch, i) => `<b class="${i < typed ? 'ok' : i === typed && (target || i === 0) ? 'next' : ''}">${ch}</b>`).join('');
+    }
+    function reset() {
+      for (const w in bubs) { bubs[w].classList.remove('served', 'tgt'); paint(w, 0, false); }
+      cap.textContent = touchUser ? 'Watch: tap the letters…' : 'Watch: type the letters…';
+    }
+    function press(k, bad) {
+      const el = keys[k]; if (!el) return;
+      el.classList.remove('down', 'bad'); void el.offsetWidth; el.classList.add(bad ? 'bad' : 'down');
+      if (touchUser) {
+        const r = el.getBoundingClientRect(), p = kbEl.getBoundingClientRect();
+        finger.style.transform = `translate(${r.left - p.left + r.width / 2 - 12}px, ${r.top - p.top + r.height / 2 - 4}px)`;
+        finger.classList.remove('tap'); void finger.offsetWidth; finger.classList.add('tap');
+      }
+    }
+    // The script: [key, word, letters typed after the key, caption, wrong?]
+    const STEPS = [
+      ['t', 'taco', 1, 'T picks the 🌮 taco customer'], ['a', 'taco', 2, 'Keep typing the order…'], ['c', 'taco', 3], ['o', 'taco', 4, 'Served! The coins are yours 🪙'],
+      ['p', 'pizza', 1, 'P picks the 🍕 pizza customer'], ['i', 'pizza', 2, 'Keep typing…'], ['x', 'pizza', 2, '❌ Wrong key: the combo breaks', true],
+      ['z', 'pizza', 3, 'Just carry on with the next letter'], ['z', 'pizza', 4], ['a', 'pizza', 5, 'Served! 🎉'],
+    ];
+    async function loop(id) {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      while (id === run) {
+        reset(); await wait(1100);
+        for (const [k, word, n, text, bad] of STEPS) {
+          if (id !== run) return;
+          press(k, bad); if (!bad) Sound.key(); else Sound.miss();
+          paint(word, n, n < word.length);
+          if (text) cap.textContent = text;
+          if (n === word.length) { bubs[word].classList.add('served'); Sound.serve(); }
+          await wait(n === word.length ? 1400 : bad ? 1300 : text ? 800 : 480);
+        }
+        await wait(600);
+      }
+    }
+    return {
+      start() { build(); run++; loop(run); },
+      stop() { run++; },
+    };
+  })();
   function closeHelp() {
+    demo.stop();
     store.seenHelp = true; save();
     const back = helpBack; helpBack = null; back();
   }
@@ -513,6 +624,11 @@
     }
   }
 
+  let tipT = 0;
+  function tip(text) {
+    const t = $('tip'); t.textContent = text; t.hidden = false; kick(t, 'show');
+    clearTimeout(tipT); tipT = setTimeout(() => { t.hidden = true; }, 4200);
+  }
   let bannerT = 0;
   function banner(text, cls) {
     const b = $('banner'); b.textContent = text; b.className = cls || ''; b.hidden = false;
@@ -523,11 +639,14 @@
   // ---------- Keyboard input ----------
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!$('help').hidden) { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeHelp(); } return; }
+    if (!$('help').hidden) {
+      if (e.key === 'Enter' && !$('hp1').hidden) { e.preventDefault(); helpPage(2); }
+      else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeHelp(); }
+      return;
+    }
     if (e.key === 'Escape') { if (paused) resumeGame(); else pauseGame(); return; }
     if (!playing) {
       if (e.key === 'Enter' && !$('menu').hidden) { e.preventDefault(); openTruck(); }
-      else if (e.key === 'Enter' && !$('help').hidden) { e.preventDefault(); closeHelp(); }
       return;
     }
     if (e.key === 'Enter') { e.preventDefault(); useBrew(); return; }
@@ -724,7 +843,7 @@
   }
 
   function drawLights() {
-    const P = sky(), cols = ['#ff6b6b', '#ffd93d', '#6bcbff', '#7ee081', '#ff9ff3'];
+    const P = sky(), cols = season ? season.lights : ['#ff6b6b', '#ffd93d', '#6bcbff', '#7ee081', '#ff9ff3'];
     for (const [a, b] of [[420, 1040], [1040, 1660], [-640, -60]]) {
       if (b < VL || a > VR) continue;
       ctx.strokeStyle = dim('#3d3a5c'); ctx.lineWidth = 2; ctx.beginPath();
@@ -892,6 +1011,20 @@
       if (c.style === 'bun') { circle(hx + 6, hy - 34, 11); paint(hair); }
       if (c.style === 'spiky') { ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = Math.PI * (1.1 + i * 0.2); ctx.moveTo(hx + Math.cos(a) * 22, hy - 4 + Math.sin(a) * 22); ctx.lineTo(hx + Math.cos(a + 0.1) * 36, hy - 4 + Math.sin(a + 0.1) * 36); ctx.lineTo(hx + Math.cos(a + 0.2) * 22, hy - 4 + Math.sin(a + 0.2) * 22); } paint(hair, 2.5); }
     }
+    if (c.hat === 'santa') {
+      ctx.beginPath(); ctx.moveTo(hx - 27, hy - 8); ctx.quadraticCurveTo(hx - 4, hy - 52, hx + 30, hy - 40); ctx.lineTo(hx + 27, hy - 8); ctx.closePath(); paint(dim('#e11d48', D5));
+      rr(hx - 30, hy - 14, 60, 12, 6); paint('#ffffff', 2.5); circle(hx + 31, hy - 40, 8); paint('#ffffff', 2.5);
+    } else if (c.hat === 'witch') {
+      ctx.beginPath(); ctx.moveTo(hx - 22, hy - 14); ctx.lineTo(hx + 14, hy - 68); ctx.lineTo(hx + 22, hy - 14); ctx.closePath(); paint(dim('#3b2a5c', D5));
+      ctx.beginPath(); ctx.ellipse(hx, hy - 12, 42, 8, 0, 0, 7); paint(dim('#3b2a5c', D5)); rr(hx - 19, hy - 24, 38, 7, 2); paint('#a855f7', 2);
+    } else if (c.hat === 'bunny') {
+      for (const [dx, r] of [[-11, -0.2], [11, 0.25]]) { ctx.beginPath(); ctx.ellipse(hx + dx, hy - 46, 8, 22, r, 0, 7); paint('#ffffff', 2.5); ctx.beginPath(); ctx.ellipse(hx + dx, hy - 45, 3.5, 14, r, 0, 7); ctx.fillStyle = '#f9a8d4'; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(hx, hy - 4, 28, Math.PI * 1.15, -0.15); ctx.lineWidth = 7; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = '#f9a8d4'; ctx.stroke();
+    } else if (c.hat === 'hearts') {
+      ctx.beginPath(); ctx.arc(hx, hy - 4, 28, Math.PI * 1.15, -0.15); ctx.lineWidth = 7; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = '#ff3d6e'; ctx.stroke();
+      ctx.font = '18px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const dx of [-14, 14]) { ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx + dx * 0.8, hy - 26); ctx.lineTo(hx + dx, hy - 40 + Math.sin(clock * 6 + dx) * 2); ctx.stroke(); ctx.fillText('❤️', hx + dx, hy - 46 + Math.sin(clock * 6 + dx) * 2); }
+    }
     if (c.style === 'bald' && !c.hat) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy - 14, 8, 4, -0.4, 0, 7); ctx.fill(); }
     // face: looking towards the truck
     const ex = hx - 7, blink = ((clock + c.blink) % 4) < 0.12;
@@ -899,7 +1032,8 @@
       if (blink) { ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ex + dx - 5, hy + 1); ctx.lineTo(ex + dx + 5, hy + 1); ctx.stroke(); }
       else { ctx.beginPath(); ctx.ellipse(ex + dx, hy, 5.5, 6.5, 0, 0, 7); paint('#ffffff', 2); ctx.fillStyle = OUT; circle(ex + dx - 1.8, hy + 1, 3); ctx.fill(); }
     }
-    if (c.glasses) { ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; rr(ex - 16, hy - 8, 15, 15, 5); ctx.stroke(); rr(ex + 1, hy - 8, 15, 15, 5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ex - 1, hy - 2); ctx.lineTo(ex + 1, hy - 2); ctx.stroke(); }
+    if (c.hat === 'shades') { rr(ex - 17, hy - 6, 17, 12, 4); paint('#1f2937', 2); rr(ex + 1, hy - 6, 17, 12, 4); paint('#1f2937', 2); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(ex - 13, hy - 3, 4, 3); ctx.fillRect(ex + 5, hy - 3, 4, 3); }
+    else if (c.glasses) { ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; rr(ex - 16, hy - 8, 15, 15, 5); ctx.stroke(); rr(ex + 1, hy - 8, 15, 15, 5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ex - 1, hy - 2); ctx.lineTo(ex + 1, hy - 2); ctx.stroke(); }
     ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath();
     if (angry) { ctx.moveTo(ex - 14, hy - 12); ctx.lineTo(ex - 4, hy - 8); ctx.moveTo(ex + 14, hy - 12); ctx.lineTo(ex + 4, hy - 8); }
     ctx.stroke();
@@ -949,6 +1083,11 @@
     if (done < c.word.length) { ctx.fillStyle = '#ff7a00'; rr(left + cw * done + 1, wy + 14, cw - 2, 3.5, 2); ctx.fill(); }
     rr(x + 14, y + h - 14, w - 28, 8, 4); paint('#ece6f5', 2);
     if (frac > 0.01) { rr(x + 14, y + h - 14, (w - 28) * frac, 8, 4); paint(frac > 0.5 ? '#22c55e' : frac > 0.25 ? '#f59e0b' : '#ef4444', 2); }
+    if (c.treat) { // holiday treat: a badge and a gentle sparkle
+      circle(x + w - 4, y + 4, 15); paint('#ffd23f', 2.5);
+      ctx.font = '17px system-ui'; ctx.fillText(season.icon, x + w - 4, y + 5);
+      ctx.fillStyle = `rgba(255,210,63,${0.5 + 0.5 * Math.sin(clock * 6)})`; circle(x + 10, y + 8, 3); ctx.fill();
+    }
     if (hint) { // first-day tutorial: a bouncing key shows which letter to press
       const b = Math.abs(Math.sin(clock * 5)) * 10, ky = y - 64 - b;
       rr(cx - 24, ky + 6, 48, 46, 10); ctx.fillStyle = OUT; ctx.fill();
@@ -956,6 +1095,71 @@
       ctx.fillStyle = '#ff7a00'; ctx.font = '900 28px system-ui, sans-serif'; ctx.fillText(c.word[0].toUpperCase(), cx, ky + 24);
     }
     ctx.restore();
+  }
+
+  // ---------- Holiday decorations and weather ----------
+  function drawDeco() {
+    const P = sky(), k = season;
+    if (k === SEASONS.xmas) {
+      rr(112, 102, 270, 14, 7); paint('#ffffff', 2.5); rr(94, 182, 302, 12, 6); paint('#ffffff', 2.5);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; circle(246 + Math.cos(a) * 21, 452 + Math.sin(a) * 21, 8); paint(i % 3 ? '#16a34a' : '#22c55e', 2); }
+      ctx.font = '18px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🎀', 246, 430);
+      for (const [gx, gw, gh, c] of [[362, 30, 26, '#ef4444'], [388, 24, 20, '#22c55e'], [372, 20, 16, '#facc15']]) {
+        rr(gx, 560 - gh - (gx === 372 ? 26 : 0), gw, gh, 3); paint(c, 2.5); ctx.fillStyle = '#ffffff'; ctx.fillRect(gx + gw / 2 - 2, 560 - gh - (gx === 372 ? 26 : 0), 4, gh);
+      }
+    } else if (k === SEASONS.halloween || k === SEASONS.harvest) {
+      for (const [px, r] of [[372, 17], [402, 13]]) {
+        ctx.beginPath(); ctx.ellipse(px, 560 - r, r * 1.2, r, 0, 0, 7); paint('#f97316', 2.5);
+        rr(px - 2, 560 - r * 2 - 7, 5, 9, 2); paint('#4d7c0f', 2);
+        if (k === SEASONS.halloween) {
+          ctx.fillStyle = P.light ? '#fde047' : OUT;
+          ctx.beginPath(); ctx.moveTo(px - 8, 556 - r); ctx.lineTo(px - 3, 549 - r); ctx.lineTo(px - 1, 556 - r); ctx.moveTo(px + 8, 556 - r); ctx.lineTo(px + 3, 549 - r); ctx.lineTo(px + 1, 556 - r); ctx.fill();
+          ctx.fillRect(px - 7, 562 - r, 14, 3);
+          if (P.light) glow(px, 560 - r, 40, '#fb923c', 0.4);
+        }
+      }
+      if (k === SEASONS.halloween) { ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🕸️', 120, 214); }
+    } else if (k === SEASONS.valentine) {
+      for (const [bx, by, c] of [[40, 230, '#ff3d6e'], [70, 210, '#ff6b9d']]) {
+        const sway = Math.sin(clock * 1.5 + bx) * 4;
+        ctx.strokeStyle = OUT; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(56, 300); ctx.lineTo(bx + sway, by + 22); ctx.stroke();
+        ctx.font = '38px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = c; ctx.fillText('🎈', bx + sway, by);
+      }
+      ctx.font = '22px system-ui'; ctx.fillText('💖', 376, 112);
+    } else if (k === SEASONS.spring) {
+      for (const px of [372, 400]) { rr(px - 12, 538, 24, 22, [3, 3, 8, 8]); paint('#c0735a', 2.5); ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(px === 372 ? '🌷' : '🌼', px, 528); }
+    } else if (k === SEASONS.summer) {
+      ctx.save(); ctx.translate(384, 542);
+      circle(0, 0, 16); paint('#ffffff', 2.5);
+      for (const [a, c] of [[0, '#ef4444'], [2.1, '#3b82f6'], [4.2, '#facc15']]) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 16, a, a + 1.05); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); }
+      circle(0, 0, 16); ctx.lineWidth = 2.5; ctx.strokeStyle = OUT; ctx.stroke(); ctx.restore();
+    }
+  }
+  const weather = [];
+  function drawWeather() {
+    const kind = season.fall; if (!kind) return;
+    const n = kind === 'bats' ? 5 : 46;
+    while (weather.length < n) weather.push({ x: Math.random(), y: Math.random(), v: 0.6 + Math.random() * 0.8, p: Math.random() * 6, r: 2 + Math.random() * 3 });
+    const w = VR - VL, top = -oy / s - 40, h = 640 - top + 40;
+    for (const f of weather) {
+      if (kind === 'bats') {
+        f.x += 0.0009 * f.v; if (f.x > 1.1) { f.x = -0.1; f.y = Math.random(); }
+        const x = VL + f.x * w, y = top + 40 + f.y * 140 + Math.sin(clock * 3 + f.p) * 12, flap = Math.sin(clock * 18 + f.p) * 6;
+        ctx.fillStyle = '#1e1533'; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - 10, y - 8 - flap, x - 18, y + 2 - flap); ctx.quadraticCurveTo(x - 9, y, x, y + 4);
+        ctx.quadraticCurveTo(x + 9, y, x + 18, y + 2 - flap); ctx.quadraticCurveTo(x + 10, y - 8 - flap, x, y); ctx.fill();
+        continue;
+      }
+      f.y += (kind === 'snow' ? 0.0011 : 0.0015) * f.v; if (f.y > 1) { f.y = 0; f.x = Math.random(); }
+      const x = VL + ((f.x * w + Math.sin(clock * 1.3 + f.p) * 24) % w + w) % w, y = top + f.y * h;
+      if (kind === 'snow') { ctx.fillStyle = 'rgba(255,255,255,.9)'; circle(x, y, f.r); ctx.fill(); }
+      else {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(clock * 2 * f.v + f.p);
+        ctx.fillStyle = kind === 'petals' ? '#f9a8d4' : kind === 'hearts' ? '#ff6b9d' : ['#f59e0b', '#ea580c', '#b45309'][Math.floor(f.p) % 3];
+        if (kind === 'hearts') { ctx.font = `${8 + f.r * 3}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♥', 0, 0); }
+        else { ctx.beginPath(); ctx.ellipse(0, 0, f.r * 2, f.r, 0, 0, 7); ctx.fill(); }
+        ctx.restore();
+      }
+    }
   }
 
   function drawParts() {
@@ -1005,6 +1209,7 @@
     for (const lx of LAMPS) if (lx > VL - 60 && lx < VR + 60) drawLamp(lx);
     drawLights();
     drawTruck();
+    if (season) drawDeco();
     const people = (D ? D.list : []).concat(playing ? [] : amb).sort((a, b) => a.x - b.x);
     for (const c of people) drawCustomer(c);
     if (D) {
@@ -1019,6 +1224,7 @@
         ctx.fillStyle = '#fff'; ctx.fillText(t, hx, hy);
       }
     }
+    if (season) drawWeather();
     drawParts();
     drawFx();
     if (D && playing && D.combo >= 8) { // on fire: warm glow around the edges

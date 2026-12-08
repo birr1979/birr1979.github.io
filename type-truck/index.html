@@ -22,6 +22,7 @@
   </div>
   <button id="brew" class="brew" hidden>☕ Slow brew <b id="brewN"></b></button>
   <div id="banner" hidden></div>
+  <div id="tip" hidden></div>
   <button id="mute" class="icon-btn" aria-label="Sound on/off">🔊</button>
   <button id="pause" class="icon-btn second" aria-label="Pause" hidden>⏸</button>
 
@@ -73,18 +74,38 @@
     <div class="panel">
       <p class="eyebrow">How to play</p>
       <h2>Serve by typing!</h2>
-      <div class="demo" aria-hidden="true">
-        <div class="bub"><span class="em">🍕</span><span class="w"><b class="ok">pi</b><b class="next">z</b>za</span><span class="bar"><i></i></span></div>
+      <div class="hpage" id="hp1">
+      <div class="hbody">
+        <div class="demo" aria-hidden="true">
+          <div class="dq">
+            <div class="bub" id="dbT"><span class="em">🌮</span><span class="w"></span><span class="bar"><i></i></span><span class="plus">+12 🪙</span></div>
+            <div class="bub" id="dbP"><span class="em">🍕</span><span class="w"></span><span class="bar"><i></i></span><span class="plus">+14 🪙</span></div>
+          </div>
+          <p class="dcap" id="dcap"></p>
+          <div class="dkb" id="dkb"><span class="finger" id="dfinger">👆</span></div>
+        </div>
+        <ol class="steps">
+          <li><span>⌨️</span><div><b>Type the order</b> to serve it. The <b class="o">orange first letter</b> picks the customer.</div></li>
+          <li><span>⏳</span><div><b>Be quick:</b> if the bar runs out they leave and you lose a ❤️.</div></li>
+          <li><span>🔥</span><div><b>No mistakes</b> = combo = bigger tips.</div></li>
+          <li><span>🪙</span><div><b>Buy upgrades</b> between days. Each day gets busier.</div></li>
+        </ol>
       </div>
-      <ol class="steps">
-        <li><span>⌨️</span><div><b>Type the order</b> in a customer's speech bubble. Just start typing: the <b class="o">orange first letter</b> picks the customer.</div></li>
-        <li><span>⏳</span><div><b>Be quick.</b> When the patience bar runs out, the customer walks off and you lose a ❤️. No hearts left = shift over.</div></li>
-        <li><span>🔥</span><div><b>No mistakes, in a row</b> builds a combo for bigger tips. A wrong key breaks the combo.</div></li>
-        <li><span>🪙</span><div><b>Spend coins</b> on upgrades between days. Every day gets busier, from morning to night.</div></li>
-      </ol>
+      </div>
+      <div class="hpage" id="hp2" hidden>
+        <ol class="chal">
+          <li><span class="d">Day 1</span><span class="mini">🌮 <b>taco</b></span><div><b>Short orders</b> to warm up.</div></li>
+          <li><span class="d">Day 2</span><span class="mini">🥞 <b>pancake</b></span><div><b>Longer words</b> join the queue.</div></li>
+          <li><span class="d">Day 3</span><span class="mini">🍦 <b>ice<i>␣</i>cream</b></span><div><b>Two-word orders:</b> press <kbd>Space</kbd> between the words.</div></li>
+          <li><span class="d">Every day</span><span class="mini big">👥⚡</span><div><b>More customers</b>, arriving faster and with <b>less patience</b>.</div></li>
+          <li><span class="d">Night</span><span class="mini big">🌙✨</span><div>Make it to night time! You get <b>1 ❤️ back</b> each new day.</div></li>
+        </ol>
+        <p class="goal">🏆 How many days can you last? Beat your best WPM!</p>
+      </div>
       <p class="keys desk"><kbd>A–Z</kbd> <kbd>Space</kbd> type &nbsp;·&nbsp; <kbd>Enter</kbd> slow brew &nbsp;·&nbsp; <kbd>Esc</kbd> pause</p>
       <p class="keys touch">📱 Tap the letters on the on-screen keyboard. ⏸ pauses.</p>
-      <div class="btns"><button id="helpGo" class="btn big">Got it!</button></div>
+      <div class="btns"><button id="helpBackBtn" class="btn ghost" hidden>← Back</button><button id="helpNext" class="btn big">Next: challenges →</button><button id="helpGo" class="btn big" hidden>Got it!</button></div>
+      <div class="dots"><i class="on" id="hd1"></i><i id="hd2"></i></div>
     </div>
   </section>
 
