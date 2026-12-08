@@ -78,6 +78,9 @@
       done() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.22, 0, i * 0.11)); },
       brew() { tone(600, 0.5, 'sine', 0.2, 200); },
       pop() { tone(2600, 0.05, 'sine', 0.08, 3400); },
+      tick() { tone(1250, 0.04, 'square', 0.035); },
+      star(i) { tone(880 * Math.pow(1.26, i), 0.18, 'triangle', 0.2); },
+      best() { [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.2, 'triangle', 0.18, 0, i * 0.08)); },
       combo() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.12, 'square', 0.05, 0, i * 0.05)); },
       startMusic, stopMusic,
       setMuted(m) { if (master) master.gain.value = m ? 0 : 0.7; },
@@ -158,6 +161,7 @@
 
   function startDay(n) {
     R.day = n;
+    const healed = n > 1 && R.hearts < R.maxHearts;
     if (n > 1) R.hearts = Math.min(R.maxHearts, R.hearts + 1);
     const P = dayParams(n);
     D = { P, spawned: 0, spawnT: 0.3, list: [], target: null, typed: 0, mistakes: 0, active: 0, combo: 0, bestCombo: 0,
@@ -170,7 +174,7 @@
     amb.length = 0; parts.length = 0;
     playing = true; paused = false;
     Portal.playStart(); Sound.startMusic();
-    paintHud();
+    paintHud(); if (healed) kick($('hHearts'), 'bump');
   }
 
   function pickOrder() {
@@ -221,7 +225,7 @@
 
   function miss(ch) {
     D.mistakes++; D.combo = 0; Sound.miss(); flashKey(ch, false);
-    if (D.target) D.target.shake = 0.3;
+    if (D.target) { D.target.shake = 0.3; D.target.missed = true; }
     quake = Math.max(quake, 0.12);
     paintHud();
   }
@@ -239,6 +243,8 @@
     burst(c.x, BUBBLE_Y[c.slot] + 10, 14, 'spark', ['#ffd23f', '#ffffff', '#7ee081', '#6bcbff']);
     for (let i = 0; i < Math.min(8, 2 + Math.round(coins / 6)); i++) parts.push({ kind: 'coin', x0: c.x, y0: BUBBLE_Y[c.slot], t: -i * 0.06, life: 0.6 });
     chefT = 0.35;
+    const praise = !c.missed && c.word.length >= 6 ? 'Perfect!' : frac > 0.7 ? 'Speedy!' : null;
+    if (praise) fx.push({ kind: 'text', text: praise, x: c.x, y: BUBBLE_Y[c.slot] - 90, t: 0, color: praise === 'Perfect!' ? '#7ee081' : '#6bcbff', size: 26 });
     if (D.combo >= 3 && D.combo % 3 === 0) {
       banner(`Combo ×${D.combo}!`, 'good small'); Sound.combo();
       burst(c.x, 160, 36, 'conf', ['#ff6b6b', '#ffd93d', '#6bcbff', '#7ee081', '#ff9ff3']);
@@ -298,8 +304,9 @@
         if (c.dust <= 0) { c.dust = 0.18; parts.push({ kind: 'dust', x: c.x + (c.state === 'walk' ? 14 : -14), y: GROUND - 4, vx: 0, vy: -10, t: 0, life: 0.5, r: 5 + Math.random() * 4, rot: 0 }); }
       }
       if (c.state === 'walk') {
-        c.x -= 300 * dt; if (c.x <= slotX(c.slot)) { c.x = slotX(c.slot); c.state = 'wait'; }
+        c.x -= 300 * dt; if (c.x <= slotX(c.slot)) { c.x = slotX(c.slot); c.state = 'wait'; c.bubT = 0; Sound.pop(); }
       } else if (c.state === 'wait') {
+        c.bubT = (c.bubT || 0) + dt;
         c.x += (slotX(c.slot) - c.x) * Math.min(1, dt * 6);
         c.patience -= dt * ts;
         if (c.patience <= 0) walkOff(c);
@@ -311,6 +318,9 @@
     }
     D.list = D.list.filter((c) => c.state !== 'gone');
 
+    const urgent = D.list.some((c) => c.state === 'wait' && c.patience / c.max < 0.2);
+    D.tickT = (D.tickT || 0) - dt;
+    if (urgent && D.tickT <= 0) { D.tickT = 0.5; Sound.tick(); }
     const busy = D.list.some((c) => c.state === 'walk' || c.state === 'wait' || c.state === 'fed');
     if (!D.ending && D.spawned >= D.P.total && !busy) { D.ending = 1; setTimeout(endDay, 700); }
   }
@@ -320,7 +330,7 @@
     if (D.target === c) D.target = null;
     fx.push({ kind: 'text', text: '💔', x: c.x, y: GROUND - 170, t: 0, color: '#fff' });
     quake = Math.max(quake, 0.3);
-    Sound.angry(); paintHud();
+    Sound.angry(); paintHud(); kick($('hHearts'), 'hurt');
     if (R.hearts <= 0) { D.ending = 1; setTimeout(gameOver, 600); }
   }
 
@@ -336,12 +346,15 @@
   function stopPlay() { playing = false; Sound.stopMusic(); Portal.playStop(); showKb(false); $('pause').hidden = true; $('brew').hidden = true; }
 
   function endDay() {
+    const before = { wpm: store.bestWpm, day: store.bestDay };
     stopPlay(); bank(); Sound.done();
+    const stars = 1 + (D.lost === 0 ? 1 : 0) + (acc() >= 95 ? 1 : 0);
+    const best = wpm() > before.wpm && before.wpm > 0 ? `🏆 New best: ${wpm()} WPM!` : R.day > before.day && before.day > 0 ? `🏆 New best: day ${R.day}!` : '';
     store.bestDay = Math.max(store.bestDay, R.day); store.served = (store.served || 0) + D.served; save();
     card({
       eyebrow: `Day ${R.day} complete`, title: D.lost ? 'Nice shift!' : 'Perfect day! ⭐',
       grid: [['Served', `${D.served}/${D.P.total}`], ['WPM', wpm()], ['Accuracy', `${acc()}%`], ['Coins', `+${D.coins}`]],
-      text: `Best combo ×${D.bestCombo}. Tomorrow gets busier.`,
+      text: `Best combo ×${D.bestCombo}. Tomorrow gets busier.`, stars, best,
       btns: [
         ['▶ Double coins (watch ad)', 'ad', async (b) => {
           b.disabled = true;
@@ -386,10 +399,20 @@
     const s = lastCard; showOnly('card'); $('hud').hidden = true;
     $('cardEyebrow').textContent = s.eyebrow; $('cardTitle').textContent = s.title; $('cardText').textContent = s.text;
     $('cardGrid').innerHTML = s.grid.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
+    countUp($('cardGrid'));
+    const st = $('cardStars'); st.hidden = !s.stars;
+    if (s.stars) {
+      st.innerHTML = [0, 1, 2].map((i) => `<span class="${i < s.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
+      if (!s.shown) for (let i = 0; i < s.stars; i++) setTimeout(() => Sound.star(i), 250 + i * 250);
+    }
+    const bb = $('cardBest'); bb.hidden = !s.best; bb.textContent = s.best || '';
+    if (s.best && !s.shown) setTimeout(() => Sound.best(), 1100);
+    s.shown = true;
     const box = $('cardBtns'); box.innerHTML = '';
     for (const [label, cls, fn] of s.btns) {
       if (cls === 'ad' && !Portal.hasAds && Portal.kind !== 'none') continue;
       const b = document.createElement('button'); b.className = `btn ${cls}`; b.textContent = label;
+      if (label === 'Upgrades') badge(b);
       b.addEventListener('click', () => { Sound.ensure(); fn(b); }); box.appendChild(b);
     }
   }
@@ -402,13 +425,14 @@
     $('shopCoins').textContent = store.coins;
     $('ups').innerHTML = Object.entries(UPS).map(([k, u]) => {
       const lv = store.up[k], max = u.cost.length, cost = u.cost[lv];
-      return `<div class="up"><span class="ic">${u.icon}</span><div><h3>${u.name} <span class="lv">${'●'.repeat(lv)}${'○'.repeat(max - lv)}</span></h3><p>${u.desc}</p></div>
+      return `<div class="up" data-row="${k}"><span class="ic">${u.icon}</span><div><h3>${u.name} <span class="lv">${'●'.repeat(Math.max(0, lv - 1))}${lv ? '<i>●</i>' : ''}${'○'.repeat(max - lv)}</span></h3><p>${u.desc}</p></div>
         ${lv >= max ? '<b class="lv">MAX</b>' : `<button class="btn" data-k="${k}" ${store.coins < cost ? 'disabled' : ''}>🪙 ${cost}</button>`}</div>`;
     }).join('');
     $('ups').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.k, cost = UPS[k].cost[store.up[k]];
       if (store.coins < cost) return;
-      store.coins -= cost; store.up[k]++; save(); Sound.ensure(); Sound.coin(); paintShop(); paintMenu();
+      store.coins -= cost; store.up[k]++; save(); Sound.ensure(); Sound.coin(); Sound.best(); paintShop(); paintMenu();
+      const row = $('ups').querySelector(`[data-row="${k}"]`); if (row) kick(row, 'bought');
     }));
   }
   $('shopBack').addEventListener('click', () => { if (shopBack) shopBack(); else toMenu(); });
@@ -416,6 +440,7 @@
 
   function toMenu() { showOnly('menu'); paintMenu(); }
   function paintMenu() {
+    badge($('shopBtn'));
     $('stats').textContent = store.bestDay ? `Best day: ${store.bestDay}  ·  Best WPM: ${store.bestWpm}  ·  🪙 ${store.coins}` : (store.coins ? `🪙 ${store.coins}` : '');
   }
   $('play').addEventListener('click', () => { Sound.ensure(); startRun(); });
@@ -444,10 +469,28 @@
     $('hDay').textContent = `Day ${R.day} · ${Math.min(D.served + D.lost, D.P.total)}/${D.P.total}`;
     $('hHearts').textContent = '❤️'.repeat(Math.max(0, R.hearts)) + '🤍'.repeat(Math.max(0, R.maxHearts - R.hearts));
     $('hCoins').textContent = store.coins + D.coins - D.banked;
-    $('hCombo').hidden = D.combo < 2; $('hCombo').textContent = `Combo ×${D.combo}`;
+    $('hCombo').hidden = D.combo < 2; $('hCombo').textContent = `${D.combo >= 5 ? '🔥 ' : ''}Combo ×${D.combo}`; $('hCombo').classList.toggle('hot', D.combo >= 5);
     $('brewN').textContent = `×${D.brewLeft}`; $('brew').disabled = D.brewLeft <= 0;
   }
 
+  // Little helpers for the screens: replay a CSS animation, a count of affordable upgrades, numbers that count up.
+  function kick(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function badge(b) {
+    const n = Object.entries(UPS).filter(([k, u]) => store.up[k] < u.cost.length && store.coins >= u.cost[store.up[k]]).length;
+    b.dataset.badge = n || ''; b.classList.toggle('badged', n > 0);
+  }
+  function countUp(box) {
+    box.querySelectorAll('b').forEach((el, i) => {
+      const m = el.textContent.match(/^(\D*)(\d+)(.*)$/); if (!m) return;
+      const end = +m[2], t0 = performance.now() + i * 120;
+      const step = (now) => {
+        const k = Math.min(1, Math.max(0, (now - t0) / 700)), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = m[1] + Math.round(end * e) + m[3];
+        if (k < 1) requestAnimationFrame(step);
+      };
+      el.textContent = m[1] + 0 + m[3]; requestAnimationFrame(step);
+    });
+  }
   function bumpCoins() {
     const el = $('hCoins'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
   }
@@ -872,7 +915,8 @@
     // The upper row keeps clear of the pause/sound buttons in the top-right corner.
     const half = (w / 2) * bs + 8, right = VR - (by < 200 ? 110 / s : 0) - half;
     const cx = Math.max(VL + half, Math.min(right, c.x));
-    ctx.save(); ctx.translate(cx, by + 44); ctx.scale(bs, bs); ctx.translate(-cx, -(by + 44));
+    const k = Math.min(1, (c.bubT || 0) / 0.28), pin = k < 1 ? 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2) : 1;
+    ctx.save(); ctx.translate(cx, by + 44); ctx.scale(bs * pin, bs * pin); ctx.translate(-cx, -(by + 44));
     const x = cx - w / 2 + sx, y = by - h / 2, tx = Math.max(x + 22, Math.min(x + w - 22, c.x));
     const shape = () => { ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.moveTo(tx - 12, y + h - 4); ctx.lineTo(tx - 2, y + h + 20); ctx.lineTo(tx + 12, y + h - 4); ctx.closePath(); };
     ctx.shadowColor = 'rgba(20,10,50,.28)'; ctx.shadowOffsetY = 6; ctx.lineJoin = 'round';
@@ -964,6 +1008,13 @@
     }
     drawParts();
     drawFx();
+    if (D && playing && D.combo >= 8) { // on fire: warm glow around the edges
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const a = Math.min(0.4, 0.15 + (D.combo - 8) * 0.02) + Math.sin(clock * 6) * 0.05;
+      const g = ctx.createRadialGradient(W / 2, AH / 2, Math.min(W, AH) * 0.35, W / 2, AH / 2, Math.max(W, AH) * 0.75);
+      g.addColorStop(0, 'rgba(255,140,0,0)'); g.addColorStop(1, `rgba(255,120,0,${a})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, AH);
+    }
     if (D && D.slow > 0 && playing) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = `rgba(124,58,237,${0.12 + Math.sin(clock * 4) * 0.04})`; ctx.fillRect(0, 0, W, AH);

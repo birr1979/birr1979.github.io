@@ -66,3 +66,30 @@ h2 { margin: 0 0 8px; font: 900 clamp(28px, 6vw, 42px)/1.1 system-ui, sans-serif
 .up .lv { color: #ffd23f; font-size: 13px; }
 .up .btn { padding: 9px 16px; font-size: 15px; box-shadow: 0 4px 0 #b7800b; }
 @media (max-width: 520px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---- Engagement animations ---- */
+.pill.hurt { animation: hurt .45s; }
+@keyframes hurt { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); background: #ef4444; } 40% { transform: translateX(6px); background: #ef4444; } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+.combo.hot { background: linear-gradient(90deg, #ff4d00, #ffb703); animation: bump .3s, hot 1s ease-in-out infinite alternate; }
+@keyframes hot { to { box-shadow: 0 0 18px 4px rgba(255, 140, 0, .75), 0 3px 0 rgba(20, 12, 40, .45); } }
+#menu h1 { animation: float 3s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-8px) rotate(-1deg); } }
+#play { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { filter: brightness(1.08); box-shadow: 0 6px 0 #b7800b, 0 0 0 12px rgba(255, 210, 63, .25), 0 0 30px rgba(255, 210, 63, .5); } }
+.btn.badged { position: relative; }
+.btn.badged::after { content: attr(data-badge); position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px;
+  background: #ef4444; color: #fff; font: 900 13px/24px system-ui, sans-serif; border: 2px solid #2b2140; animation: nudge .6s ease-in-out infinite alternate; }
+@keyframes nudge { to { transform: scale(1.15); } }
+.stars { display: flex; justify-content: center; gap: 10px; margin: 4px 0 2px; font-size: 46px; line-height: 1; }
+.stars span { color: rgba(255, 255, 255, .15); -webkit-text-stroke: 2px #2b2140; }
+.stars span.on { color: #ffd23f; animation: star .45s cubic-bezier(.2, 1.6, .4, 1) both; text-shadow: 0 0 16px rgba(255, 210, 63, .6); }
+@keyframes star { from { transform: scale(0) rotate(-90deg); opacity: 0; } }
+.best { display: inline-block; margin: 8px 0 0; padding: 6px 16px; border-radius: 999px; background: #ffd23f; color: #2b2140; font-weight: 900;
+  animation: star .5s 1s cubic-bezier(.2, 1.6, .4, 1) both, glowb 1.2s 1.5s ease-in-out infinite alternate; }
+@keyframes glowb { to { box-shadow: 0 0 22px rgba(255, 210, 63, .8); } }
+.up.bought { animation: bought .6s; }
+@keyframes bought { 0% { background: rgba(126, 224, 129, .55); transform: scale(1.03); } }
+.up .lv i { font-style: normal; display: inline-block; animation: star .5s cubic-bezier(.2, 1.6, .4, 1); }
+#card .panel, #shop .panel, #paused .panel { animation: panelIn .35s cubic-bezier(.2, 1.3, .4, 1); }
+@keyframes panelIn { from { transform: translateY(30px) scale(.94); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #menu h1, #play, .btn.badged::after, .combo.hot, .best { animation: none; } }
