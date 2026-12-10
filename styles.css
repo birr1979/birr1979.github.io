@@ -265,3 +265,6 @@ h1, h2 { letter-spacing: -.018em; }
 .priv-card b { display: block; } .priv-card small { color: var(--muted); font-size: 14px; }
 .btn.ghost-dark { background: transparent; color: var(--navy); border: 2px solid #c9d2e1; }
 .priv-form[hidden], #privList[hidden], #privLock[hidden] { display: none; }
+.priv-wrap { margin: 36px 0 10px; padding-top: 28px; border-top: 2px dashed #d5dbe7; }
+.priv-wrap h2 { margin: 0 0 4px; }
+#privList h2 { font-size: 22px; }

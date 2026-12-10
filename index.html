@@ -365,21 +365,20 @@
           <li><b>Private:</b> no accounts, no ads, nothing leaves the device.</li>
         </ul>
       </div>
-    </section>
-
-    <!-- ================= Private games (password, not in the menu) ================= -->
-    <section class="page" id="private" data-page="private" data-title="Private games" hidden>
-      <p class="kicker">🔒 Private</p>
-      <h1>Private games</h1>
-      <p class="lead">Test links for our games, including ones still being reviewed by game portals.</p>
-      <form class="priv-form" id="privForm" autocomplete="off">
-        <label>Password<input name="pw" type="password" inputmode="numeric" required autocomplete="current-password"></label>
-        <label class="keep"><input name="keep" type="checkbox" checked> Remember on this device</label>
-        <button class="btn primary" type="submit">Unlock</button>
-        <p class="small" id="privNote" role="status"></p>
-      </form>
-      <div id="privList" hidden></div>
-      <p><button class="btn ghost-dark" id="privLock" hidden>🔒 Lock again</button></p>
+      <!-- Private games: password-locked test links -->
+      <div class="priv-wrap" id="private">
+        <p class="kicker">🔒 Private</p>
+        <h2>Private games</h2>
+        <p class="small">Test links for our games, including ones still being reviewed by game portals. Password needed.</p>
+        <form class="priv-form" id="privForm" autocomplete="off">
+          <label>Password<input name="pw" type="password" inputmode="numeric" required autocomplete="current-password"></label>
+          <label class="keep"><input name="keep" type="checkbox" checked> Remember on this device</label>
+          <button class="btn primary" type="submit">Unlock</button>
+          <p class="small" id="privNote" role="status"></p>
+        </form>
+        <div id="privList" hidden></div>
+        <p><button class="btn ghost-dark" id="privLock" hidden>🔒 Lock again</button></p>
+      </div>
     </section>
 
     <!-- ================= Contact ================= -->
