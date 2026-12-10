@@ -26,7 +26,8 @@ function show() {
   const page = pages.find((p) => p.dataset.page === id) || target?.closest('.page') || pages[0];
   pages.forEach((p) => { p.hidden = p !== page; });
   tabs.forEach((t) => t.classList.toggle('on', t.dataset.tab === page.dataset.page));
-  document.title = page.dataset.page === 'home' ? 'Birr Production Technologies' : `${tabs.find((t) => t.dataset.tab === page.dataset.page).textContent.replace(/^\W+/u, '')} · Birr Production Technologies`;
+  const tab = tabs.find((t) => t.dataset.tab === page.dataset.page);
+  document.title = page.dataset.page === 'home' ? 'Birr Production Technologies' : `${page.dataset.title || tab.textContent.replace(/^\W+/u, '')} · Birr Production Technologies`;
   document.body.classList.remove('menu-open');
   document.getElementById('menuBtn').setAttribute('aria-expanded', 'false');
   if (target && target !== page) target.scrollIntoView({ block: 'start' });

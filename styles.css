@@ -249,3 +249,19 @@ h1, h2 { letter-spacing: -.018em; }
 @media (display-mode: standalone) { .install { display: none; } }
 /* Installed app on iPhone/iPad: the status bar overlays the page, so push the header below it. */
 @media (display-mode: standalone) { .bar { padding-top: max(12px, env(safe-area-inset-top)); } }
+
+/* ---------- Private games ---------- */
+.priv-form { display: grid; gap: 12px; max-width: 360px; margin: 24px 0; padding: 22px; border-radius: 22px; background: #fff; box-shadow: 0 6px 24px rgba(13, 27, 42, .08); }
+.priv-form label { display: grid; gap: 6px; font-weight: 700; }
+.priv-form input[type=password] { padding: 12px 14px; border: 2px solid #dde3ee; border-radius: 12px; font: inherit; font-size: 20px; letter-spacing: .3em; }
+.priv-form input[type=password]:focus { outline: 0; border-color: var(--gold); }
+.priv-form .keep { display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--muted); }
+.priv-form.shake { animation: privShake .4s; }
+@keyframes privShake { 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
+#privList h2 { margin: 30px 0 0; }
+.priv-cards { margin: 14px 0; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.priv-card { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+.priv-card .pe { font-size: 32px; line-height: 1; }
+.priv-card b { display: block; } .priv-card small { color: var(--muted); font-size: 14px; }
+.btn.ghost-dark { background: transparent; color: var(--navy); border: 2px solid #c9d2e1; }
+.priv-form[hidden], #privList[hidden], #privLock[hidden] { display: none; }

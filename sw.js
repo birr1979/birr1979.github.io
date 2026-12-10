@@ -1,7 +1,7 @@
 // Offline support for the business site only. Bump CACHE whenever a site file changes.
 // Only the home page and its files are handled; every other page (Home Games, MUYA, Spot Kick, redirect stubs) goes straight to the network.
-const CACHE = 'birrprotech-v3';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/favicon.svg', '/manifest.webmanifest',
+const CACHE = 'birrprotech-v4';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/private.js', '/favicon.svg', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
