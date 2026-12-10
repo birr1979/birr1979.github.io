@@ -25,12 +25,13 @@
   <div id="tip" hidden></div>
   <button id="mute" class="icon-btn" aria-label="Sound on/off">🔊</button>
   <button id="pause" class="icon-btn second" aria-label="Pause" hidden>⏸</button>
+  <button id="helpHud" class="icon-btn third" aria-label="How to play" hidden>❓</button>
 
   <!-- On-screen keyboard (touch devices) -->
   <div id="kb" hidden></div>
 
   <!-- Title -->
-  <section id="menu" class="screen">
+  <section id="menu" class="screen" hidden>
     <div class="panel">
       <p class="eyebrow">A typing game</p>
       <h1>Type <span>Truck</span></h1>
@@ -102,7 +103,7 @@
         </ol>
         <p class="goal">🏆 How many days can you last? Beat your best WPM!</p>
       </div>
-      <p class="keys desk"><kbd>A–Z</kbd> <kbd>Space</kbd> type &nbsp;·&nbsp; <kbd>Enter</kbd> slow brew &nbsp;·&nbsp; <kbd>Esc</kbd> pause</p>
+      <p class="keys desk"><kbd>A–Z</kbd> <kbd>Space</kbd> type &nbsp;·&nbsp; <kbd>Enter</kbd> slow brew &nbsp;·&nbsp; ⏸ pause</p>
       <p class="keys touch">📱 Tap the letters on the on-screen keyboard. ⏸ pauses.</p>
       <div class="btns"><button id="helpBackBtn" class="btn ghost" hidden>← Back</button><button id="helpNext" class="btn big">Next: challenges →</button><button id="helpGo" class="btn big" hidden>Got it!</button></div>
       <div class="dots"><i class="on" id="hd1"></i><i id="hd2"></i></div>

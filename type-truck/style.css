@@ -5,7 +5,7 @@ canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: b
 [hidden] { display: none !important; }
 
 /* ---- HUD ---- */
-#hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; flex-wrap: wrap; gap: 6px; z-index: 5; max-width: calc(100vw - 120px); }
+#hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; flex-wrap: wrap; gap: 6px; z-index: 5; max-width: calc(100vw - 170px); }
 .pill { padding: 6px 13px; border-radius: 999px; background: rgba(43, 33, 64, .88); border: 2px solid rgba(255, 255, 255, .18); font-size: 15px; font-weight: 800; white-space: nowrap;
   box-shadow: 0 3px 0 rgba(20, 12, 40, .45); }
 .pill.bump { animation: bump .22s ease-out; }
@@ -23,6 +23,7 @@ canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: b
 .icon-btn { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 12px;
   border: 0; background: rgba(20, 24, 40, .6); color: #fff; font-size: 20px; cursor: pointer; z-index: 15; }
 .icon-btn.second { right: calc(max(10px, env(safe-area-inset-right)) + 52px); }
+.icon-btn.third { right: calc(max(10px, env(safe-area-inset-right)) + 104px); }
 
 /* ---- On-screen keyboard ---- */
 #kb { position: fixed; left: 0; right: 0; bottom: 0; padding: 6px 4px max(8px, env(safe-area-inset-bottom)); background: #1e2235; z-index: 7; display: grid; gap: 6px; }

@@ -188,10 +188,10 @@
     const healed = n > 1 && R.hearts < R.maxHearts;
     if (n > 1) R.hearts = Math.min(R.maxHearts, R.hearts + 1);
     const P = dayParams(n);
-    D = { P, spawned: 0, spawnT: 0.3, list: [], target: null, typed: 0, mistakes: 0, active: 0, combo: 0, bestCombo: 0,
+    D = { P, spawned: 0, spawnT: n === 1 ? 1.4 : 0.3, list: [], target: null, typed: 0, mistakes: 0, active: 0, combo: 0, bestCombo: 0,
       coins: 0, banked: 0, served: 0, lost: 0, brewLeft: store.up.brew, slow: 0, ending: 0, doubled: false, hintT: n === 1 ? 9 : 0 };
     showOnly(null);
-    $('hud').hidden = false; $('pause').hidden = false;
+    $('hud').hidden = false; $('pause').hidden = false; $('helpHud').hidden = false;
     $('brew').hidden = store.up.brew === 0;
     showKb(true);
     banner(`Day ${n} · ${SKIES[(n - 1) % SKIES.length].name}`, 'good');
@@ -377,7 +377,7 @@
     store.bestWpm = Math.max(store.bestWpm, wpm()); R.bestWpm = Math.max(R.bestWpm, wpm());
     save();
   }
-  function stopPlay() { $('tip').hidden = true; playing = false; Sound.stopMusic(); Portal.playStop(); showKb(false); $('pause').hidden = true; $('brew').hidden = true; }
+  function stopPlay() { $('tip').hidden = true; playing = false; Sound.stopMusic(); Portal.playStop(); showKb(false); $('pause').hidden = true; $('helpHud').hidden = true; $('brew').hidden = true; }
 
   function endDay() {
     const before = { wpm: store.bestWpm, day: store.bestDay };
@@ -421,7 +421,7 @@
     R.revived = true; R.hearts = 1; D.ending = 0;
     // Customers who were about to walk off get a fresh start.
     for (const c of D.list) if (c.state === 'wait') c.patience = Math.max(c.patience, c.max * 0.6);
-    showOnly(null); $('hud').hidden = false; $('pause').hidden = false; $('brew').hidden = store.up.brew === 0; showKb(true);
+    showOnly(null); $('hud').hidden = false; $('pause').hidden = false; $('helpHud').hidden = false; $('brew').hidden = store.up.brew === 0; showKb(true);
     playing = true; Portal.playStart(); Sound.startMusic(); banner('Back to work!', 'good small'); paintHud();
   }
 
@@ -561,7 +561,9 @@
     store.seenHelp = true; save();
     const back = helpBack; helpBack = null; back();
   }
-  function openTruck() { Sound.ensure(); if (store.seenHelp) startRun(); else showHelp(startRun); }
+  function openTruck() { Sound.ensure(); startRun(); }
+  // During play the ❓ button pauses the game and opens How to play; closing it carries on.
+  $('helpHud').addEventListener('click', () => { if (!playing) return; Sound.ensure(); pauseGame(); showHelp(resumeGame); });
   $('play').addEventListener('click', openTruck);
   $('helpBtn').addEventListener('click', () => { Sound.ensure(); showHelp(toMenu); });
   $('helpBtn2').addEventListener('click', () => showHelp(() => showOnly('paused')));
@@ -641,10 +643,10 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!$('help').hidden) {
       if (e.key === 'Enter' && !$('hp1').hidden) { e.preventDefault(); helpPage(2); }
-      else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeHelp(); }
+      else if (e.key === 'Enter') { e.preventDefault(); closeHelp(); }
       return;
     }
-    if (e.key === 'Escape') { if (paused) resumeGame(); else pauseGame(); return; }
+    // No Escape key: portals use it to leave fullscreen. Pausing is the ⏸ button (and leaving the tab).
     if (!playing) {
       if (e.key === 'Enter' && !$('menu').hidden) { e.preventDefault(); openTruck(); }
       return;
@@ -1060,7 +1062,7 @@
     const cw = ctx.measureText('m').width, tw = cw * c.word.length, w = Math.max(112, tw + 36), h = 88;
     const sx = c.shake > 0 ? Math.sin(c.shake * 60) * 6 : 0, by = BUBBLE_Y[c.slot];
     // The upper row keeps clear of the pause/sound buttons in the top-right corner.
-    const half = (w / 2) * bs + 8, right = VR - (by < 200 ? 110 / s : 0) - half;
+    const half = (w / 2) * bs + 8, right = VR - (by < 200 ? 160 / s : 0) - half;
     const cx = Math.max(VL + half, Math.min(right, c.x));
     const k = Math.min(1, (c.bubT || 0) / 0.28), pin = k < 1 ? 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2) : 1;
     ctx.save(); ctx.translate(cx, by + 44); ctx.scale(bs * pin, bs * pin); ctx.translate(-cx, -(by + 44));
@@ -1257,6 +1259,8 @@
     const saved = parse(Portal.getItem(KEY));
     if (Object.keys(saved).length) { absorb(saved); paintMute(); paintMenu(); Sound.setMuted(quiet()); }
     Portal.loaded();
+    // Portals want new players in gameplay straight away: day 1 starts by itself and teaches as you play.
+    startRun();
   });
   requestAnimationFrame(frame);
 
