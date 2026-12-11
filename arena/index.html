@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Arena · 3D games</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+<link rel="stylesheet" href="arena.css">
+<style>
+  html, body { overflow: auto; }
+  body { touch-action: auto; user-select: auto; min-height: 100vh; padding: 28px 18px 40px;
+    background: radial-gradient(ellipse at 20% 0%, #3a0f5c 0%, transparent 55%), radial-gradient(ellipse at 90% 100%, #0b3a5c 0%, transparent 55%), #07051a; }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .back { color: var(--dim); text-decoration: none; font-weight: 700; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+  .g { position: relative; display: block; border-radius: 22px; overflow: hidden; text-decoration: none; color: var(--ink); border: 1px solid var(--line);
+    background: var(--panel); transition: transform .2s, box-shadow .2s; }
+  .g:hover { transform: translateY(-4px); box-shadow: 0 18px 50px rgba(255, 63, 210, .25); }
+  .art { height: 180px; position: relative; overflow: hidden; }
+  .art .e { position: absolute; inset: 0; display: grid; place-items: center; font-size: 84px; filter: drop-shadow(0 8px 24px rgba(0,0,0,.6)); animation: bob 3s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-8px) rotate(-3deg); } }
+  .art.drift { background: linear-gradient(180deg, #120540 0%, #5b1477 50%, #ff4f9a 52%, #1c0830 53%),
+    repeating-linear-gradient(90deg, transparent 0 38px, rgba(46,242,255,.35) 38px 40px); background-blend-mode: screen; }
+  .art.drift::after { content: ''; position: absolute; left: 50%; bottom: -60px; width: 520px; height: 160px; margin-left: -260px; background: repeating-linear-gradient(0deg, rgba(46,242,255,.5) 0 2px, transparent 2px 18px); transform: perspective(200px) rotateX(55deg); }
+  .art.orb { background: radial-gradient(circle at 50% 120%, #ff3fd2 0%, #7a1fff 35%, #0e0636 70%); }
+  .art.orb::after { content: ''; position: absolute; left: 50%; bottom: 14px; width: 260px; height: 70px; margin-left: -130px; border-radius: 50%; border: 3px solid rgba(46,242,255,.7); box-shadow: 0 0 24px rgba(46,242,255,.6), inset 0 0 24px rgba(46,242,255,.4); }
+  .art.tube { background: repeating-radial-gradient(circle at 50% 50%, #0b1a3a 0 18px, #2ef2ff 19px, #0b1a3a 21px 34px), #0b1a3a; }
+  .art.tube::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0, rgba(7,5,26,.2) 40%, rgba(7,5,26,.9) 75%); }
+  .art img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s; }
+  .g:hover .art img { transform: scale(1.06); }
+  .meta { padding: 16px 18px 18px; }
+  .meta h2 { margin: 0 0 4px; font-size: 24px; font-weight: 900; letter-spacing: -.5px; }
+  .meta p { margin: 0 0 12px; color: var(--dim); font-size: 14px; line-height: 1.45; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tags span { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; padding: 4px 8px; border-radius: 99px; background: rgba(255,255,255,.07); border: 1px solid var(--line); color: var(--dim); }
+  .rec { color: var(--gold) !important; border-color: rgba(255,201,60,.4) !important; }
+  footer { margin-top: 26px; color: var(--dim); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 class="title" style="font-size:clamp(40px,8vw,72px)">Arena</h1>
+      <p class="sub" style="margin:0">Three 3D games, each against AI rivals. Keyboard or touch.</p>
+    </div>
+    <a class="back" href="/#private">← birrprotech</a>
+  </header>
+  <div class="grid">
+    <a class="g" href="drift/">
+      <div class="art"><img src="img/drift.jpg" alt="Neon Drift screenshot" loading="lazy"></div>
+      <div class="meta"><h2>Neon Drift</h2><p>Synthwave street racing. Three laps against three rivals: drift through corners to charge a boost.</p>
+        <div class="tags"><span>Racing</span><span>3 tracks</span><span class="rec" data-k="nd"></span></div></div>
+    </a>
+    <a class="g" href="orb/">
+      <div class="art"><img src="img/orb.jpg" alt="Orb Clash screenshot" loading="lazy"></div>
+      <div class="meta"><h2>Orb Clash</h2><p>Sumo battle on a hex arena that crumbles away. Dash into rivals and knock them into the void. First to 3 rounds wins.</p>
+        <div class="tags"><span>Battle</span><span>Power-ups</span><span class="rec" data-k="oc"></span></div></div>
+    </a>
+    <a class="g" href="tube/">
+      <div class="art"><img src="img/tube.jpg" alt="Tube Rush screenshot" loading="lazy"></div>
+      <div class="meta"><h2>Tube Rush</h2><p>Race through a twisting hyper-tube. Dodge walls and spinners, grab boost rings, and slipstream past rivals.</p>
+        <div class="tags"><span>Racing</span><span>3 courses</span><span class="rec" data-k="tr"></span></div></div>
+    </a>
+  </div>
+  <footer>Progress and records are saved in this browser.</footer>
+</div>
+<script>
+  // Show a small record badge per game from local saves.
+  const get = (k) => { try { return JSON.parse(localStorage.getItem('arena-' + k)); } catch (_) { return null; } };
+  const wins = (o) => o ? Object.values(o).filter((v) => v.place === 1).length : 0;
+  const nd = wins(get('nd-best')), tr = wins(get('tr-best')), oc = get('oc-stats');
+  const set = (k, t) => { const el = document.querySelector(`[data-k="${k}"]`); if (t) el.textContent = t; else el.remove(); };
+  set('nd', nd ? `🏆 ${nd} win${nd > 1 ? 's' : ''}` : '');
+  set('tr', tr ? `🏆 ${tr} win${tr > 1 ? 's' : ''}` : '');
+  set('oc', oc && oc.won ? `🏆 ${oc.won} match${oc.won > 1 ? 'es' : ''}` : '');
+</script>
+</body>
+</html>

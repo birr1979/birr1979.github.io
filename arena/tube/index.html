@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Tube Rush</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+<link rel="stylesheet" href="../arena.css">
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
+<style>
+  #track { position: relative; width: min(520px, 60vw); height: 10px; border-radius: 6px; background: rgba(255,255,255,.12); border: 1px solid var(--line); margin: 8px auto 0; }
+  #track .flag { position: absolute; right: -4px; top: -14px; font-size: 16px; }
+  #track b { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; box-shadow: 0 0 10px currentColor; background: currentColor; transition: left .1s linear; }
+  #track b.me { width: 18px; height: 18px; margin: -9px; border: 2px solid #fff; z-index: 2; }
+  #draft { font-weight: 900; color: var(--cyan); text-shadow: 0 0 12px var(--cyan); min-height: 22px; margin-top: 6px; letter-spacing: 2px; }
+  .flash { position: fixed; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgba(255,40,80,.55)); opacity: 0; transition: opacity .25s; }
+  .flash.on { opacity: 1; transition: none; }
+  .tc-wrap.halves { inset: 0; padding: 0; align-items: stretch; }
+  .tc-wrap.halves > div { flex: 1; }
+  .half { pointer-events: auto; flex: 1; display: flex; align-items: flex-end; padding: 0 20px 26px; font: 900 34px system-ui; color: rgba(255,255,255,.35); touch-action: none; }
+  .half.r { justify-content: flex-end; }
+  .half.down { background: linear-gradient(0deg, rgba(46,242,255,.12), transparent 60%); color: rgba(255,255,255,.8); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="flash" id="flash"></div>
+
+<div class="icons left"><a class="ic" href="../" title="All games">⌂</a><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
+<div class="icons"><button class="ic" id="muteBtn" title="Sound">🔊</button></div>
+
+<div class="hud" id="hud" hidden>
+  <div class="tl" style="top:66px">
+    <div class="big" id="pos">1<small>st</small></div>
+    <div class="lbl" id="posOf">of 4</div>
+  </div>
+  <div class="tc" style="width:min(560px,70vw)">
+    <div class="val" id="time">0:00.00</div>
+    <div id="track"><span class="flag">🏁</span></div>
+    <div id="draft"></div>
+  </div>
+  <div class="br">
+    <div class="big" id="spd">0</div>
+    <div class="lbl">km/h</div>
+  </div>
+</div>
+
+<div class="tc-wrap halves" id="touch">
+  <div class="half" id="tL">◀</div>
+  <div class="half r" id="tR">▶</div>
+</div>
+
+<div class="screen" id="menu">
+  <div class="card">
+    <h1 class="title">Tube Rush</h1>
+    <p class="sub">Race three rival ships through a twisting hyper-tube. Dodge the walls, hit the boost rings, and tuck in behind a rival to slipstream past.</p>
+    <div class="lbl">Course</div>
+    <div class="row" id="courseOpts"></div>
+    <div class="lbl">Rivals</div>
+    <div class="row" id="diffOpts"></div>
+    <div class="btns"><button class="btn" id="go">▶ Launch</button></div>
+    <div class="keys desk-only"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> spin around the tube · <kbd>P</kbd> pause<br>Cyan rings = boost. Stay right behind a rival to slipstream.</div>
+    <div class="keys touch-only">Hold the left or right half of the screen to spin around the tube.</div>
+  </div>
+</div>
+
+<div class="screen" id="pause" hidden>
+  <div class="card" style="width:min(380px,100%)">
+    <h1 class="title" style="font-size:44px">Paused</h1>
+    <div class="btns"><button class="btn" id="resume">▶ Resume</button><button class="btn ghost" id="restart">↻ Restart</button><button class="btn ghost" id="quit">Menu</button></div>
+  </div>
+</div>
+
+<div class="screen" id="result" hidden>
+  <div class="card">
+    <div class="medal" id="medal">🥇</div>
+    <h1 class="title" id="resTitle" style="text-align:center">You win!</h1>
+    <p class="sub" id="resSub" style="text-align:center"></p>
+    <table class="res" id="resTable"></table>
+    <div class="btns"><button class="btn" id="again">↻ Race again</button><button class="btn ghost" id="next">Next ▶</button><button class="btn ghost" id="toMenu">Menu</button></div>
+  </div>
+</div>
+
+<script type="module" src="tube.js"></script>
+</body>
+</html>
