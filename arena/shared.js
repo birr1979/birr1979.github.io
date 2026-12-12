@@ -7,7 +7,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const params = new URLSearchParams(location.search);
-export const isTouch = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+// On a game portal, portal.js defines window.Portal (SDK, ads, cloud saves). On our own site this quiet stand-in is used.
+const local = { getItem(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, setItem(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+export const Portal = window.Portal || { kind: 'none', ads: false, siteMuted: false, device: null, loaded() {}, playStart() {}, playStop() {}, async midgame() {}, async rewarded() { return false; }, celebrate() {}, on() {}, ...local };
+export const onPortal = Portal.kind !== 'none';
+export const isTouch = params.get('touch') === '1' || (Portal.device ? Portal.device !== 'desktop' : matchMedia('(pointer: coarse)').matches);
 if (isTouch) document.body.classList.add('touch');
 export const $ = (id) => document.getElementById(id);
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -52,24 +56,25 @@ export function setupRenderer(canvas, scene, camera, opts = {}) {
   addEventListener('resize', resize);
   resize();
 
-  // Watch frame times for a few seconds; drop bloom / resolution on slow devices.
-  let samples = 0, acc = 0, checked = 0;
+  // Watch frame times; on slow devices step down: bloom, then extras (shadows, crowd), then resolution.
+  let samples = 0, acc = 0, stage = 0, good = 0, slow = 0, warm = 120; // the first frames compile shaders and say nothing about speed
   function perf(dt) {
-    if (checked >= 2 || dt <= 0 || dt > 0.25) return;
+    if (stage >= 5 || good >= 12 || dt <= 0) return;
+    if (warm > 0) { warm--; return; }
     samples++; acc += dt;
-    if (samples >= 90) {
-      const fps = samples / acc;
-      samples = 0; acc = 0; checked++;
-      if (fps < 42) {
-        if (composer) { composer = null; bloom = null; }
-        else if (pr > 1) { pr = Math.max(1, pr * 0.7); renderer.setPixelRatio(pr); }
-        resize();
-      }
-    }
+    if (samples < 70) return;
+    const fps = samples / acc;
+    samples = 0; acc = 0;
+    if (fps > 45) { good++; slow = 0; return; }
+    if (++slow < 2) return;
+    slow = 0; stage++;
+    if (stage === 1 && composer) { composer = null; bloom = null; resize(); return; }
+    if (stage <= 2) { stage = 2; opts.onLow?.(); return; }
+    pr = Math.max(0.6, pr * 0.75); renderer.setPixelRatio(pr); resize();
   }
   return {
     renderer,
-    get bloom() { return bloom; },
+    get bloom() { return bloom; }, get stage() { return stage; },
     render(dt) { perf(dt); composer ? composer.render() : renderer.render(scene, camera); },
     resize,
   };
@@ -78,7 +83,8 @@ export function setupRenderer(canvas, scene, camera, opts = {}) {
 /* ---------- synth audio (no files) ---------- */
 export const Sound = (() => {
   let ctx = null, master = null, musicGain = null, engine = null, musicTimer = null, step = 0, nextT = 0;
-  let muted = localStorage.getItem('arena-mute') === '1';
+  let muted = Portal.getItem('arena-mute') === '1', duck = false;
+  const level = () => (muted || duck || Portal.siteMuted ? 0 : 0.55);
   let musicOn = false;
   function ensure() {
     if (!ctx) {
@@ -86,7 +92,7 @@ export const Sound = (() => {
       if (!AC) return null;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.55;
+      master.gain.value = level();
       const comp = ctx.createDynamicsCompressor();
       master.connect(comp).connect(ctx.destination);
       musicGain = ctx.createGain();
@@ -185,9 +191,15 @@ export const Sound = (() => {
   function stopMusic() { musicOn = false; clearInterval(musicTimer); musicTimer = null; }
   function setMuted(m) {
     muted = m;
-    localStorage.setItem('arena-mute', m ? '1' : '0');
-    if (master) master.gain.setTargetAtTime(m ? 0 : 0.55, ctx.currentTime, 0.02);
+    Portal.setItem('arena-mute', m ? '1' : '0');
+    apply();
   }
+  function apply() { if (master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.02); }
+  Portal.on('audio', apply);                              // the portal's own mute switch always wins
+  Portal.on('pause', () => { duck = true; apply(); });    // silent while an ad plays
+  Portal.on('resume', () => { duck = false; apply(); });
+  // browsers keep audio suspended until the first tap or key
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, () => { if (ctx && ctx.state === 'suspended') ctx.resume(); });
   return {
     ensure, tone, noise, engineOn, setEngine, engineOff, startMusic, stopMusic,
     get muted() { return muted; }, setMuted,
@@ -307,8 +319,8 @@ const _v = new THREE.Vector3();
 
 /* ---------- small helpers ---------- */
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('arena-' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem('arena-' + k, JSON.stringify(v)); } catch (_) {} },
+  get(k, d) { try { const v = Portal.getItem('arena-' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { Portal.setItem('arena-' + k, JSON.stringify(v)); } catch (_) {} },
 };
 export function banner(text, small = false) {
   let el = $('banner');
@@ -361,3 +373,26 @@ export function wireChrome(onPause) {
 export function fitRows(rows) {
   return rows.map((r) => `<tr class="${r.me ? 'me' : ''}"><td>${r.place}</td><td>${r.name}</td><td>${r.info}</td></tr>`).join('');
 }
+
+/* ---------- first-run coach: shows one control at a time until the player has used it ---------- */
+export function coach(id, steps) {
+  if (store.get('coach-' + id, false)) return { update() {}, hide() {} };
+  const el = document.createElement('div'); el.id = 'coach'; el.hidden = true; document.body.appendChild(el);
+  steps = steps.filter((q) => (isTouch ? q.touch : q.keys));
+  let i = 0, shown = -1, t = 0, ok = 0;
+  return {
+    hide() { el.hidden = true; shown = -1; },
+    update(dt) {
+      const q = steps[i];
+      if (!q) return;
+      if (q.when && shown !== i && !q.when()) { el.hidden = true; return; }
+      if (shown !== i) { shown = i; t = ok = 0; el.hidden = false; el.innerHTML = (isTouch ? `<b>${q.touch}</b>` : q.keys.map((k) => `<kbd>${keyLabel(k)}</kbd>`).join('')) + `<span>${q.text}</span>`; }
+      t += dt; if (q.done()) ok += dt;
+      if (ok > 0.3 || t > (q.max || 10)) { i++; el.hidden = true; if (i >= steps.length) store.set('coach-' + id, true); }
+    },
+  };
+}
+// Show the letter printed on the player's own keyboard (W is Z on French keyboards). Controls use key positions, so they already work.
+let layout = null;
+const keyLabel = (k) => (layout && /^[A-Z]$/.test(k) && layout.get('Key' + k)?.toUpperCase()) || k;
+navigator.keyboard?.getLayoutMap?.().then((m) => { layout = m; document.querySelectorAll('kbd').forEach((k) => { k.textContent = keyLabel(k.textContent); }); }).catch(() => {});

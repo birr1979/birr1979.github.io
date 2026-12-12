@@ -117,3 +117,20 @@ body.touch .tc-wrap.on { display: flex; }
 /* touch: lift bottom HUD above the control buttons */
 body.touch .hud .br, body.touch .hud .bl { bottom: 112px; }
 @media (max-height: 520px) { body.touch .hud .br, body.touch .hud .bl { bottom: 92px; } }
+
+/* first-run coach and loading screen */
+#coach { position: fixed; left: 50%; bottom: 15%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px; padding: 10px 18px 10px 12px; border-radius: 18px;
+  background: rgba(8, 6, 20, .78); border: 1px solid var(--line); color: #fff; font-weight: 800; font-size: 18px; pointer-events: none; white-space: nowrap; animation: coachIn .35s ease-out; }
+#coach[hidden] { display: none; }
+#coach kbd { font-size: 18px; min-width: 38px; padding: 6px 10px; border-bottom-width: 4px; animation: press 1s infinite; }
+#coach b { font-size: 18px; padding: 6px 12px; border-radius: 12px; background: var(--cyan); color: #12062a; animation: press 1s infinite; }
+#coach span { margin-left: 4px; }
+@keyframes press { 50% { transform: translateY(3px); filter: brightness(1.5); } }
+@keyframes coachIn { from { opacity: 0; transform: translate(-50%, 14px); } }
+@media (max-width: 560px) { #coach { font-size: 15px; bottom: 30%; } #coach b { font-size: 15px; } }
+#load { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 18px; background: #0d0820; color: #fff; font-weight: 900; font-size: 26px; }
+#load i { width: 44px; height: 44px; border-radius: 50%; border: 5px solid rgba(255, 255, 255, .2); border-top-color: var(--cyan); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* keep the start button in view on short windows */
+#menu .btns { position: sticky; bottom: 0; z-index: 2; }
+body, #menu, .hud { -webkit-user-select: none; -moz-user-select: none; user-select: none; }

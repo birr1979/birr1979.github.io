@@ -30,14 +30,31 @@
     font-size: clamp(20px, 4vw, 38px); color: #ffd23c; text-shadow: 0 3px 0 #000, 0 0 18px rgba(255, 90, 31, .8); }
   #pop div { animation: popUp 1.5s ease-out forwards; white-space: nowrap; }
   @keyframes popUp { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+  #garage { position: fixed; z-index: 20; right: 14px; top: 14px; bottom: 14px; width: min(392px, 48vw); display: flex; flex-direction: column; padding: 14px 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+  #garage[hidden] { display: none; }
+  .gh { display: flex; align-items: center; justify-content: space-between; font-size: 24px; } .gh .btn { padding: 9px 22px; font-size: 16px; }
+  #garage .scroll { overflow-y: auto; flex: 1; min-height: 0; touch-action: pan-y; padding: 2px 6px 4px 2px; }
+  #garage .opt { font-size: 13px; padding: 9px 4px; } #garage .lbl { margin: 12px 0 6px; }
+  .sw, .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 3px; }
+  .sw button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); cursor: pointer; color: #fff; font-size: 14px; padding: 0; }
+  .sw button.on { border-color: #fff; box-shadow: 0 0 0 3px var(--cyan); }
+  .chips button { padding: 9px 13px; border-radius: 99px; border: 1px solid var(--line); background: rgba(255, 255, 255, .07); color: var(--ink); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .chips button.on { background: var(--cyan); color: #1a0d05; border-color: var(--cyan); }
+  .lock { opacity: .55; }
+  #gLock { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin: 4px 0; border-radius: 12px; background: rgba(255, 210, 60, .16); font-weight: 700; font-size: 13px; } #gLock[hidden] { display: none; } #gLock .btn { font-size: 13px; padding: 8px 12px; }
+  #resNew { text-align: center; margin: 4px 0 8px; padding: 9px; border-radius: 12px; background: rgba(255, 210, 60, .16); color: #ffd23c; font-weight: 800; }
+  .numrow { display: flex; gap: 8px; } .numrow .btn { padding: 8px 10px; font-size: 13px; flex: 1; }
+  #gNum { width: 62px; text-align: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .1); color: #fff; font: 900 22px system-ui; }
+  @media (orientation: portrait) { #garage { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 54vh; } }
   @media (max-width: 560px) { .chals { grid-template-columns: 1fr 1fr; } #hud .tc { top: 60px; } .hud .tl { top: 118px; } .screen { place-items: start center; } }
   @media (max-height: 520px) { .chals small { display: none; } .chals .opt { padding: 6px 10px; } .screen { place-items: start center; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="load"><i></i>Monster Rush</div>
 <div id="pop"></div>
-<div class="icons left"><a class="ic" href="../" title="All games">⌂</a><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
+<div class="icons left"><!--home--><a class="ic" href="../" title="All games">⌂</a><!--/home--><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
 <div class="icons"><button class="ic" id="muteBtn" title="Sound">🔊</button></div>
 
 <div class="hud" id="hud" hidden>
@@ -63,10 +80,21 @@
     <div class="chals" id="chalOpts"></div>
     <div class="lbl">Truck</div>
     <div class="row" id="truckOpts"></div>
-    <div class="btns"><button class="btn" id="go">▶ Start</button></div>
+    <div class="btns"><button class="btn" id="go">▶ Start</button><button class="btn ghost" id="toGarage">🎨 Customize</button></div>
     <div class="keys desk-only"><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> nitro · <kbd>R</kbd> reset · <kbd>P</kbd> pause<br>
       <b>In the air:</b> hold <kbd>S</kbd> to backflip, <kbd>A</kbd>/<kbd>D</kbd> to barrel roll. Let go to level out before you land.</div>
     <div class="keys touch-only">Gas is automatic. In the air, hold FLIP to backflip or ◀ ▶ to barrel roll. Let go before you land.</div>
+  </div>
+</div>
+
+<div id="garage" hidden>
+  <div class="gh"><b>🎨 Garage</b><button class="btn" id="gDone">Done</button></div>
+  <div class="row" id="gTrucks"></div>
+  <div id="gLock" hidden><span id="gLockTxt"></span><button class="btn" id="gAd">▶ Watch ad, unlock now</button></div>
+  <div class="scroll">
+    <div id="gOpts"></div>
+    <div class="lbl">Race number</div>
+    <div class="numrow"><input id="gNum" inputmode="numeric" maxlength="2" placeholder="–" aria-label="Race number"><button class="btn ghost" id="gRandom">🎲 Surprise me</button><button class="btn ghost" id="gReset">↺ Reset</button></div>
   </div>
 </div>
 
@@ -82,6 +110,7 @@
     <div class="bigstars" id="resStars"></div>
     <h1 class="title" id="resTitle" style="text-align:center;font-size:48px;margin-top:10px"></h1>
     <p class="sub" id="resSub" style="text-align:center"></p>
+    <div id="resNew" hidden></div>
     <table class="res" id="resTable"></table>
     <div class="btns"><button class="btn" id="again">↻ Try again</button><button class="btn ghost" id="next">Next ▶</button><button class="btn ghost" id="toMenu">Menu</button></div>
   </div>
