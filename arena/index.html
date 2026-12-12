@@ -44,11 +44,16 @@
   <header>
     <div>
       <h1 class="title" style="font-size:clamp(40px,8vw,72px)">Arena</h1>
-      <p class="sub" style="margin:0">Three 3D games, each against AI rivals. Keyboard or touch.</p>
+      <p class="sub" style="margin:0">Four fast 3D games. Beat AI rivals and the clock. Keyboard or touch.</p>
     </div>
     <a class="back" href="/#private">← birrprotech</a>
   </header>
   <div class="grid">
+    <a class="g" href="monster/">
+      <div class="art"><img src="img/monster.jpg" alt="Monster Rush screenshot" loading="lazy"></div>
+      <div class="meta"><h2>Monster Rush</h2><p>High-speed monster trucks in a desert canyon. Race, crush cars, backflip off ramps, jump buses and beat Goliath.</p>
+        <div class="tags"><span>Trucks</span><span>6 challenges</span><span class="rec" data-k="mt"></span></div></div>
+    </a>
     <a class="g" href="drift/">
       <div class="art"><img src="img/drift.jpg" alt="Neon Drift screenshot" loading="lazy"></div>
       <div class="meta"><h2>Neon Drift</h2><p>Synthwave street racing. Three laps against three rivals: drift through corners to charge a boost.</p>
@@ -73,6 +78,8 @@
   const wins = (o) => o ? Object.values(o).filter((v) => v.place === 1).length : 0;
   const nd = wins(get('nd-best')), tr = wins(get('tr-best')), oc = get('oc-stats');
   const set = (k, t) => { const el = document.querySelector(`[data-k="${k}"]`); if (t) el.textContent = t; else el.remove(); };
+  const mt = Object.values(get('mt-best') || {}).reduce((n, v) => n + (v.stars || 0), 0);
+  set('mt', mt ? `⭐ ${mt} / 18` : '');
   set('nd', nd ? `🏆 ${nd} win${nd > 1 ? 's' : ''}` : '');
   set('tr', tr ? `🏆 ${tr} win${tr > 1 ? 's' : ''}` : '');
   set('oc', oc && oc.won ? `🏆 ${oc.won} match${oc.won > 1 ? 'es' : ''}` : '');
