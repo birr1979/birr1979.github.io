@@ -268,3 +268,12 @@ h1, h2 { letter-spacing: -.018em; }
 .priv-wrap { margin: 36px 0 10px; padding-top: 28px; border-top: 2px dashed #d5dbe7; }
 .priv-wrap h2 { margin: 0 0 4px; }
 #privList h2 { font-size: 22px; }
+
+/* Type Truck on CrazyGames (Home Games page) */
+.cg-game { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(18px, 3vw, 34px); align-items: center; margin-top: 28px; padding: 18px; border-radius: 24px;
+  background: #fff; border: 1px solid #e3e8f1; color: inherit; text-decoration: none; box-shadow: 0 10px 30px rgba(20, 30, 60, .07); }
+.cg-game img { width: 100%; height: auto; border-radius: 16px; display: block; }
+.cg-game h2 { margin: 0 0 6px; }
+.cg-game .small { margin: 12px 0 0; }
+.cg-game:focus-visible { outline: 3px solid #5b3cc4; outline-offset: 3px; }
+@media (max-width: 720px) { .cg-game { grid-template-columns: 1fr; } }
