@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<title>Neon Drift</title>
+<title>Synthslide</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏎️</text></svg>">
 <link rel="stylesheet" href="../arena.css">
 <script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
@@ -16,14 +16,21 @@
   .tier2 i { background: linear-gradient(90deg, #ffb020, #ff6a00) !important; box-shadow: 0 0 14px #ff8a00 !important; }
   .tier3 i { background: linear-gradient(90deg, #b44dff, #ff3fd2) !important; box-shadow: 0 0 16px #ff3fd2 !important; }
   .hud .tl { top: 66px; }
-  .sw button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); cursor: pointer; padding: 0; } .sw button.on { border-color: #fff; box-shadow: 0 0 0 3px var(--cyan); }
+  #carOpts.sw { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; } #carOpts.sw button { width: 100%; max-width: 40px; height: auto; aspect-ratio: 1; }
+  @media (max-width: 560px) { #carOpts.sw { grid-template-columns: repeat(6, 1fr); justify-items: center; } }
+  @media (max-height: 520px) { #menu .sub, #menu .opt small { display: none; } #menu .row { margin: 6px 0; } }
+ .sw .lock { filter: brightness(.5); } #lockAd[hidden] { display: none; }
+  #pop { position: fixed; left: 50%; top: 25%; transform: translateX(-50%); z-index: 6; pointer-events: none; text-align: center; font-weight: 900; font-size: clamp(20px, 4vw, 36px); color: #fff; text-shadow: 0 0 16px #ff3fd2, 0 2px 0 #2b0a5c; }
+  #pop div { animation: popUp 1.4s ease-out forwards; white-space: nowrap; }
+  @keyframes popUp { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+  .sw button { font-size: 13px; width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); cursor: pointer; padding: 0; } .sw button.on { border-color: #fff; box-shadow: 0 0 0 3px var(--cyan); }
   @media (max-width: 520px) { #mini { width: 96px; height: 96px; top: 60px; } }
   @media (max-height: 520px) { #mini { width: 110px; height: 110px; top: 60px; } .hud .tl { top: 60px; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="load"><i></i>Neon Drift</div>
+<div id="load"><i></i>Synthslide</div>
 <canvas id="mini" width="300" height="300" hidden></canvas>
 
 <div class="icons left"><!--home--><a class="ic" href="../" title="All games">⌂</a><!--/home--><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
@@ -54,15 +61,17 @@
 
 <div class="screen" id="menu">
   <div class="card">
-    <h1 class="title">Neon Drift</h1>
+    <h1 class="title">Synthslide</h1>
     <p class="sub">Three laps. Three rivals. Hold drift through the corners, then let go for a boost.</p>
+    <button class="daily" id="daily"></button>
     <div class="lbl">Track</div>
     <div class="row" id="trackOpts"></div>
     <div class="lbl">Rivals</div>
     <div class="row" id="diffOpts"></div>
-    <div class="lbl">Your car</div>
+    <div class="lbl">Your car · <b id="total">0 / 27</b> ★</div>
     <div class="row sw" id="carOpts"></div>
-    <div class="btns"><button class="btn" id="go">▶ Race</button></div>
+    <div class="earned" id="lockMsg" hidden><span id="lockTxt"></span> <button class="btn" id="lockAd" style="font-size:13px;padding:7px 12px">▶ Watch ad, unlock now</button></div>
+    <div class="btns"><button class="btn" id="go">▶ Race</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
     <div class="keys desk-only">
       <kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> drift (release to boost) · <kbd>P</kbd> pause · <kbd>R</kbd> reset car<br>
       Glowing arrow pads give a free boost.
@@ -74,7 +83,7 @@
 <div class="screen" id="pause" hidden>
   <div class="card" style="width:min(380px,100%)">
     <h1 class="title" style="font-size:44px">Paused</h1>
-    <div class="btns"><button class="btn" id="resume">▶ Resume</button><button class="btn ghost" id="restart">↻ Restart</button><button class="btn ghost" id="quit">Menu</button></div>
+    <div class="btns"><button class="btn" id="resume">▶ Resume</button><button class="btn ghost" id="restart">↻ Restart</button><button class="btn ghost" data-settings>⚙️ Settings</button><button class="btn ghost" id="quit">Menu</button></div>
   </div>
 </div>
 
@@ -83,6 +92,8 @@
     <div class="medal" id="medal">🥇</div>
     <h1 class="title" id="resTitle" style="text-align:center">You win!</h1>
     <p class="sub" id="resSub" style="text-align:center"></p>
+    <div class="earned" id="resDay" hidden></div>
+    <div class="earned" id="resNew" hidden></div>
     <table class="res" id="resTable"></table>
     <div class="btns"><button class="btn" id="again">↻ Race again</button><button class="btn ghost" id="next">Next track ▶</button><button class="btn ghost" id="toMenu">Menu</button></div>
   </div>

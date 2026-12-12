@@ -84,6 +84,7 @@ export function addPeople(world, list, shadows) { // list: {x, y, z, a}
 // Slow device: draw half of the people.
 let thin = false, crowds = [];
 export function thinCrowd() { thin = true; crowds.forEach((c) => { c.count = Math.ceil(c.userData.full / 2); }); }
+export function fullCrowd() { thin = false; crowds.forEach((c) => { c.count = c.userData.full; }); }
 export const clearCrowd = () => { crowds = []; };
 
 /* Inflatable tube dancers and flags */

@@ -42,7 +42,7 @@
   .chips button.on { background: var(--cyan); color: #1a0d05; border-color: var(--cyan); }
   .lock { opacity: .55; }
   #gLock { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin: 4px 0; border-radius: 12px; background: rgba(255, 210, 60, .16); font-weight: 700; font-size: 13px; } #gLock[hidden] { display: none; } #gLock .btn { font-size: 13px; padding: 8px 12px; }
-  #resNew { text-align: center; margin: 4px 0 8px; padding: 9px; border-radius: 12px; background: rgba(255, 210, 60, .16); color: #ffd23c; font-weight: 800; }
+  #resNew[hidden] { display: none; } #resNew { text-align: center; margin: 4px 0 8px; padding: 9px; border-radius: 12px; background: rgba(255, 210, 60, .16); color: #ffd23c; font-weight: 800; }
   .numrow { display: flex; gap: 8px; } .numrow .btn { padding: 8px 10px; font-size: 13px; flex: 1; }
   #gNum { width: 62px; text-align: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .1); color: #fff; font: 900 22px system-ui; }
   @media (orientation: portrait) { #garage { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 54vh; } }
@@ -76,11 +76,12 @@
   <div class="card">
     <h1 class="title">Monster Rush</h1>
     <p class="sub">Giant trucks, giant jumps. Six challenges, <b id="total">0 / 18</b> ★ earned.</p>
+    <button class="daily" id="daily"></button>
     <div class="lbl">Challenge</div>
     <div class="chals" id="chalOpts"></div>
     <div class="lbl">Truck</div>
     <div class="row" id="truckOpts"></div>
-    <div class="btns"><button class="btn" id="go">▶ Start</button><button class="btn ghost" id="toGarage">🎨 Customize</button></div>
+    <div class="btns"><button class="btn" id="go">▶ Start</button><button class="btn ghost" id="toGarage">🎨 Customize</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
     <div class="keys desk-only"><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> nitro · <kbd>R</kbd> reset · <kbd>P</kbd> pause<br>
       <b>In the air:</b> hold <kbd>S</kbd> to backflip, <kbd>A</kbd>/<kbd>D</kbd> to barrel roll. Let go to level out before you land.</div>
     <div class="keys touch-only">Gas is automatic. In the air, hold FLIP to backflip or ◀ ▶ to barrel roll. Let go before you land.</div>
@@ -101,7 +102,7 @@
 <div class="screen" id="pause" hidden>
   <div class="card" style="width:min(380px,100%)">
     <h1 class="title" style="font-size:44px">Paused</h1>
-    <div class="btns"><button class="btn" id="resume">▶ Resume</button><button class="btn ghost" id="restart">↻ Restart</button><button class="btn ghost" id="quit">Menu</button></div>
+    <div class="btns"><button class="btn" id="resume">▶ Resume</button><button class="btn ghost" id="restart">↻ Restart</button><button class="btn ghost" data-settings>⚙️ Settings</button><button class="btn ghost" id="quit">Menu</button></div>
   </div>
 </div>
 
@@ -110,6 +111,7 @@
     <div class="bigstars" id="resStars"></div>
     <h1 class="title" id="resTitle" style="text-align:center;font-size:48px;margin-top:10px"></h1>
     <p class="sub" id="resSub" style="text-align:center"></p>
+    <div class="earned" id="resDay" hidden></div>
     <div id="resNew" hidden></div>
     <table class="res" id="resTable"></table>
     <div class="btns"><button class="btn" id="again">↻ Try again</button><button class="btn ghost" id="next">Next ▶</button><button class="btn ghost" id="toMenu">Menu</button></div>

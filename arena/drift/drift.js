@@ -1,8 +1,8 @@
-// Neon Drift: a 3-lap synthwave racer against three AI rivals.
+// Synthslide: a 3-lap synthwave racer against three AI rivals.
 import * as THREE from 'three';
 import {
   $, clamp, damp, rand, ordinal, fmtTime, isTouch, params, setupRenderer, Sound, down, bindTouch,
-  Particles, store, banner, skyDome, starField, wireChrome, fitRows, keys, Portal, onPortal, coach } from '../shared.js';
+  Particles, store, banner, skyDome, starField, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText } from '../shared.js';
 
 const W = 18;          // road width
 const LAPS = 3;
@@ -30,7 +30,21 @@ const RIVALS = [
   { name: 'Blaze', color: 0xff7a1a, accent: 0xffc93c },
   { name: 'Frost', color: 0x7a5cff, accent: 0x2ef2ff },
 ];
-const PAINTS = [['Ice', 0x15d6ff, 0x2ef2ff], ['Hot pink', 0xff2f9e, 0xff6ad5], ['Lime', 0x5cff3d, 0xa8ff5c], ['Sunset', 0xff6a1a, 0xffb020], ['Violet', 0x8a3dff, 0xb98cff], ['Gold', 0xffc21a, 0xfff08a], ['Ruby', 0xff1f3d, 0xff7a8a], ['Ghost', 0xe9f0ff, 0xffffff]];
+// name, body, glow, stars needed in the portal version (our own site has everything open)
+const PAINTS = [['Ice', 0x15d6ff, 0x2ef2ff, 0], ['Hot pink', 0xff2f9e, 0xff6ad5, 0], ['Lime', 0x5cff3d, 0xa8ff5c, 0], ['Sunset', 0xff6a1a, 0xffb020, 2], ['Violet', 0x8a3dff, 0xb98cff, 4], ['Gold', 0xffc21a, 0xfff08a, 6],
+  ['Ruby', 0xff1f3d, 0xff7a8a, 8], ['Midnight', 0x12143a, 0x2ef2ff, 10], ['Toxic', 0x10240f, 0x7dff2a, 13], ['Magma', 0x2a0a08, 0xff5a1a, 16], ['Ghost', 0xe9f0ff, 0xffffff, 20], ['Royal', 0x2a0a5c, 0xffc93c, 24]];
+let opened = store.get('nd-open', []) || [];
+const raceStars = () => Object.values(store.get('nd-best', {})).reduce((n, b) => n + Math.max(0, 4 - (b.place || 9)), 0);
+const daily = dailyGoal('nd', [
+  { text: 'Win a race on Neon Bay', track: 0, test: (q) => q.track === 0 && q.place === 1 },
+  { text: 'Get 4 great drifts in one race', track: 2, test: (q) => q.full >= 4 },
+  { text: 'Finish top 2 on Sunset Hills', track: 1, test: (q) => q.track === 1 && q.place <= 2 },
+  { text: 'Drift boost 10 times in one race', track: 0, test: (q) => q.boosts >= 10 },
+  { text: 'Reach the podium on Aurora Canyon', track: 2, test: (q) => q.track === 2 && q.place <= 3 },
+  { text: 'Win any race', track: 1, test: (q) => q.place === 1 },
+]);
+const allStars = () => raceStars() + daily.bonus;
+const paintLock = (i) => (onPortal && PAINTS[i][3] > allStars() && !opened.includes(i) ? PAINTS[i][3] : 0);
 let paintIdx = clamp(store.get('nd-car', 0), 0, PAINTS.length - 1);
 const playerLook = () => ({ name: 'You', color: PAINTS[paintIdx][1], accent: PAINTS[paintIdx][2] });
 
@@ -187,7 +201,7 @@ function buildTrack(def) {
     g.fillStyle = '#0d0820'; g.fillRect(0, 0, w, h);
     g.strokeStyle = gr; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
     g.font = '900 78px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = gr; g.fillText('NEON DRIFT  ·  ' + def.name.toUpperCase(), w / 2, h / 2 + 4);
+    g.fillStyle = gr; g.fillText('SYNTHSLIDE  ·  ' + def.name.toUpperCase(), w / 2, h / 2 + 4, w - 70);
   });
   const bar = new THREE.Mesh(new THREE.BoxGeometry(W + 3.6, 2.4, 0.8), [0, 0, 0, 0, 1, 1].map((v) => (v ? new THREE.MeshBasicMaterial({ map: bannerTex, color: 0xffffff }) : new THREE.MeshStandardMaterial({ color: 0x1b1433 }))));
   bar.position.y = 10.4;
@@ -380,7 +394,7 @@ function newCar(look, isPlayer, skill) {
   };
 }
 
-let cars = [], player = null;
+let cars = [], player = null, boosts = 0, fullBoosts = 0, lastPlace = 4;
 function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
 
 function placeOnGrid() {
@@ -479,7 +493,7 @@ function stepCar(c, dt, frozen) {
   } else if (c.drifting) {
     c.drifting = false;
     const t = c.charge > 2.4 ? 1.7 : c.charge > 1.4 ? 1.1 : c.charge > 0.6 ? 0.6 : 0;
-    if (t) { c.boostT = Math.max(c.boostT, t); if (c.isPlayer) { Sound.boost(); shake = Math.max(shake, 0.15); } }
+    if (t) { c.boostT = Math.max(c.boostT, t); if (c.isPlayer) { Sound.boost(); shake = Math.max(shake, 0.15); if (state === 'race' && !c.finished) { boosts++; if (t > 1) fullBoosts++; popText(t > 1.5 ? 'PERFECT DRIFT!' : t > 1 ? 'GREAT DRIFT!' : 'Nice drift'); } } }
     c.charge = 0;
   }
 
@@ -623,7 +637,7 @@ function startRace() {
   state = 'count';
   setupRace();
   cars.forEach((c) => { c.ai = !c.isPlayer; });
-  raceTime = 0;
+  raceTime = 0; boosts = fullBoosts = 0; lastPlace = 4;
   countdown = 3.6;
   lastBeep = 4;
   $('menu').hidden = $('result').hidden = $('pause').hidden = true;
@@ -665,7 +679,8 @@ function renderOpts() {
     const medal = b ? ['', '🥇', '🥈', '🥉'][b.place] || '🏁' : '';
     return `<button class="opt ${i === trackIdx ? 'on' : ''}" data-t="${i}">${medal} ${t.name}<small>${b ? fmtTime(b.time) : t.note}</small></button>`;
   }).join('');
-  $('carOpts').innerHTML = PAINTS.map((p, i) => `<button class="${i === paintIdx ? 'on' : ''}" data-c="${i}" aria-label="${p[0]}" style="background:${hex(p[1])}"></button>`).join('');
+$('total').textContent = `${raceStars()} / 27`; $('daily').innerHTML = daily.html(); $('lockMsg').hidden = true;
+  $('carOpts').innerHTML = PAINTS.map((p, i) => { const lk = paintLock(i); return `<button class="${i === paintIdx ? 'on' : ''}${lk ? ' lock' : ''}" data-c="${i}" title="${p[0]}" aria-label="${p[0]}${lk ? `, unlocks at ${lk} stars` : ''}" style="background:linear-gradient(135deg, ${hex(p[1])} 58%, ${hex(p[2])} 60%)">${lk ? '🔒' : ''}</button>`; }).join('');
   $('diffOpts').innerHTML = DIFFS.map((d, i) => `<button class="opt ${i === diffIdx ? 'on' : ''}" data-d="${i}">${d.name}<small>${d.note}</small></button>`).join('');
 }
 $('trackOpts').addEventListener('click', (e) => {
@@ -682,7 +697,16 @@ let waiting = false;
 async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step) { trackIdx = (trackIdx + step) % TRACKS.length; store.set('nd-track', trackIdx); } startRace(); }
 $('again').addEventListener('click', () => replay(0));
 $('next').addEventListener('click', () => replay(1));
-$('carOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; paintIdx = +b.dataset.c; store.set('nd-car', paintIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+$('daily').addEventListener('click', () => { trackIdx = daily.goal.track; store.set('nd-track', trackIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+wireSettings(gfx);
+$('carOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return;
+  const i = +b.dataset.c, lk = paintLock(i);
+  if (lk) { // say how to earn it, and offer an ad when the portal has ads switched on
+    $('lockMsg').hidden = false; $('lockTxt').textContent = `Earn ${lk} ★ to unlock ${PAINTS[i][0]} (you have ${allStars()})`; $('lockAd').hidden = !Portal.ads;
+    $('lockAd').onclick = async () => { $('lockAd').hidden = true; if (await Portal.rewarded()) { opened = [...opened, i]; store.set('nd-open', opened); paintIdx = i; store.set('nd-car', i); showMenu(); } else $('lockTxt').textContent = 'No ad available right now'; };
+    return;
+  }
+  paintIdx = i; store.set('nd-car', paintIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('toMenu').addEventListener('click', showMenu);
 $('quit').addEventListener('click', showMenu);
 $('restart').addEventListener('click', startRace);
@@ -703,7 +727,7 @@ addEventListener('keydown', (e) => {
     const k = player.idx;
     player.pos.copy(T.P[k]); player.heading = T.H[k]; player.speed = 0; player.vel.set(0, 0, 0);
   }
-  if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden) { e.preventDefault(); startRace(); }
+  if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden && $('settings').hidden && e.target.tagName !== 'BUTTON') { e.preventDefault(); startRace(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
 bindTouch($('tLeft'), 'TouchL');
@@ -727,11 +751,14 @@ function showResults() {
   $('medal').textContent = ['🥇', '🥈', '🥉', '🏁'][place - 1];
   $('resTitle').textContent = place === 1 ? 'You win!' : place === 2 ? 'So close!' : place === 3 ? 'Podium!' : 'Keep racing!';
   const key = trackIdx + '-' + diffIdx;
-  const best = store.get('nd-best', {});
+  const best = store.get('nd-best', {}), before = allStars();
   const prev = best[key];
   const pb = !prev || player.finishTime < prev.time;
   best[key] = { time: pb ? player.finishTime : prev.time, place: Math.min(place, prev ? prev.place : 9), lap: Math.min(player.bestLap, prev ? prev.lap || Infinity : Infinity) };
   store.set('nd-best', best);
+  const dayDone = daily.check({ track: trackIdx, diff: diffIdx, place, boosts, full: fullBoosts }), now = allStars(), fresh = onPortal ? PAINTS.filter((p) => p[3] > before && p[3] <= now).map((p) => p[0]) : [];
+  $('resDay').hidden = !dayDone; $('resDay').textContent = `📅 Daily goal done! +1 bonus ★ · 🔥 ${daily.streak} day streak`;
+  $('resNew').hidden = !fresh.length; $('resNew').textContent = `🎨 New paint: ${fresh.join(', ')}`;
   if (place === 1 && (!prev || prev.place > 1)) Portal.celebrate();
   $('resSub').innerHTML = `${TRACKS[trackIdx].name} · ${DIFFS[diffIdx].name} · best lap ${fmtTime(player.bestLap)} ${pb ? '<span class="pb">NEW RECORD</span>' : `· record ${fmtTime(prev.time)}`}`;
   $('resTable').innerHTML = fitRows(order.map((c, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: c.name, info: (c.finished ? '' : '≈ ') + fmtTime(est(c)), me: c.isPlayer })));
@@ -797,6 +824,8 @@ function updateHud(dt) {
   const place = order.indexOf(player) + 1;
   $('pos').innerHTML = `${place}<small>${ordinal(place).slice(-2)}</small>`;
   $('posOf').textContent = `of ${cars.length}`;
+  if (state === 'race' && raceTime > 4 && !player.finished && place < lastPlace) popText(place === 1 ? 'You lead!' : `Up to ${ordinal(place)}`);
+  lastPlace = place;
   $('lap').textContent = `${clamp(player.lap + 1, 1, LAPS)} / ${LAPS}`;
   $('time').textContent = fmtTime(raceTime);
   $('spd').textContent = Math.round(Math.abs(player.speed) * KMH);
@@ -880,7 +909,7 @@ requestAnimationFrame((t) => {
 
 // Test hook: fast-forward the simulation without rendering.
 window.__nd = {
-  get state() { return state; }, get cars() { return cars; }, get player() { return player; }, get T() { return T; },
+  get state() { return state; }, get cars() { return cars; }, get player() { return player; }, get T() { return T; }, get drifts() { return [boosts, fullBoosts]; },
   startRace, showMenu, camera, gfx, hold(v) { hold = v; },
   step(dt, cam) { update(dt); parts.update(dt); updateCamera(dt); T.sky?.position.set(camera.position.x, 0, camera.position.z); cam?.(camera, player); gfx.render(0); },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) { update(step); parts.update(step); updateCamera(step); } },

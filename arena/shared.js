@@ -25,10 +25,24 @@ export const fmtTime = (t) => {
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`;
 };
 
+/* ---------- saved settings ---------- */
+const readJSON = (k, d) => { try { return { ...d, ...JSON.parse(Portal.getItem(k) || '{}') }; } catch (_) { return d; } };
+export const settings = readJSON('arena-settings', { music: 0.8, sfx: 1, gfx: 'auto' });
+const saveSettings = () => Portal.setItem('arena-settings', JSON.stringify(settings));
+// Full-screen message for problems the player can act on.
+function trouble(text) {
+  let el = $('load');
+  if (!el) { el = document.createElement('div'); el.id = 'load'; document.body.appendChild(el); }
+  el.innerHTML = `<p>${text}</p><button class="btn" onclick="location.reload()">Reload</button>`;
+}
+
 /* ---------- renderer with optional bloom and automatic quality drop ---------- */
 export function setupRenderer(canvas, scene, camera, opts = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-  let pr = Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 2);
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' }); } catch (e) { trouble('This game needs 3D graphics (WebGL).<br>Turn on hardware acceleration in your browser settings, then reload.'); throw e; }
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); trouble('The graphics stopped working.<br>Your progress is saved.'); });
+  const fullPr = Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 2);
+  let pr = fullPr;
   renderer.setPixelRatio(pr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = opts.exposure || 1.1;
@@ -59,7 +73,7 @@ export function setupRenderer(canvas, scene, camera, opts = {}) {
   // Watch frame times; on slow devices step down: bloom, then extras (shadows, crowd), then resolution.
   let samples = 0, acc = 0, stage = 0, good = 0, slow = 0, warm = 120; // the first frames compile shaders and say nothing about speed
   function perf(dt) {
-    if (stage >= 5 || good >= 12 || dt <= 0) return;
+    if (settings.gfx !== 'auto' || stage >= 5 || good >= 12 || dt <= 0) return;
     if (warm > 0) { warm--; return; }
     samples++; acc += dt;
     if (samples < 70) return;
@@ -72,8 +86,17 @@ export function setupRenderer(canvas, scene, camera, opts = {}) {
     if (stage <= 2) { stage = 2; opts.onLow?.(); return; }
     pr = Math.max(0.6, pr * 0.75); renderer.setPixelRatio(pr); resize();
   }
+  // 'low' turns the extras off, 'high' keeps them on, 'auto' adapts to the device.
+  function setQuality(q) {
+    const low = q === 'low';
+    stage = good = slow = 0; warm = 120;
+    if (low) { composer = bloom = null; } else if (wantBloom && !composer) buildComposer();
+    pr = low ? Math.min(1, fullPr) : fullPr; renderer.setPixelRatio(pr); resize();
+    low ? opts.onLow?.() : opts.onHigh?.();
+  }
+  if (settings.gfx === 'low') queueMicrotask(() => setQuality('low'));
   return {
-    renderer,
+    setQuality, renderer,
     get bloom() { return bloom; }, get stage() { return stage; },
     render(dt) { perf(dt); composer ? composer.render() : renderer.render(scene, camera); },
     resize,
@@ -82,7 +105,7 @@ export function setupRenderer(canvas, scene, camera, opts = {}) {
 
 /* ---------- synth audio (no files) ---------- */
 export const Sound = (() => {
-  let ctx = null, master = null, musicGain = null, engine = null, musicTimer = null, step = 0, nextT = 0;
+  let ctx = null, master = null, musicGain = null, fx = null, engine = null, musicTimer = null, step = 0, nextT = 0;
   let muted = Portal.getItem('arena-mute') === '1', duck = false;
   const level = () => (muted || duck || Portal.siteMuted ? 0 : 0.55);
   let musicOn = false;
@@ -96,8 +119,9 @@ export const Sound = (() => {
       const comp = ctx.createDynamicsCompressor();
       master.connect(comp).connect(ctx.destination);
       musicGain = ctx.createGain();
-      musicGain.gain.value = 0.32;
+      musicGain.gain.value = 0.4 * settings.music;
       musicGain.connect(master);
+      fx = ctx.createGain(); fx.gain.value = settings.sfx; fx.connect(master);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -112,12 +136,12 @@ export const Sound = (() => {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(v, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g).connect(dest || master);
+    o.connect(g).connect(dest || fx);
     o.start(t);
     o.stop(t + d + 0.03);
   }
   let noiseBuf = null;
-  function noise(d, v = 0.25, freq = 900, q = 0.8, when = 0, type = 'lowpass') {
+  function noise(d, v = 0.25, freq = 900, q = 0.8, when = 0, type = 'lowpass', dest) {
     if (!ctx) return;
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -130,7 +154,7 @@ export const Sound = (() => {
     f.type = type; f.frequency.value = freq; f.Q.value = q;
     g.gain.setValueAtTime(v, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(f).connect(g).connect(master);
+    s.connect(f).connect(g).connect(dest || fx);
     s.start(t, Math.random() * 0.5);
     s.stop(t + d + 0.05);
   }
@@ -142,7 +166,7 @@ export const Sound = (() => {
     o1.frequency.value = 60; o2.frequency.value = 61;
     f.type = 'lowpass'; f.frequency.value = 600; f.Q.value = 3;
     g.gain.value = 0;
-    o1.connect(f); o2.connect(f); f.connect(g).connect(master);
+    o1.connect(f); o2.connect(f); f.connect(g).connect(fx);
     o1.start(); o2.start();
     engine = { o1, o2, f, g, kind };
   }
@@ -176,8 +200,8 @@ export const Sound = (() => {
       tone(midi(root + 12 + arp), spb * 0.7, 'square', 0.035, 0, nextT - ctx.currentTime, musicGain);
       // kick + hat
       if (s8 % 2 === 0) tone(110, 0.16, 'sine', 0.35, -70, nextT - ctx.currentTime, musicGain);
-      if (s8 % 2 === 1) noise(0.04, 0.05, 7000, 1, nextT - ctx.currentTime, 'highpass');
-      if (s8 === 4) noise(0.14, 0.12, 1800, 0.7, nextT - ctx.currentTime, 'bandpass');
+      if (s8 % 2 === 1) noise(0.04, 0.15, 7000, 1, nextT - ctx.currentTime, 'highpass', musicGain);
+      if (s8 === 4) noise(0.14, 0.36, 1800, 0.7, nextT - ctx.currentTime, 'bandpass', musicGain);
       nextT += spb;
       step++;
     }
@@ -203,6 +227,8 @@ export const Sound = (() => {
   return {
     ensure, tone, noise, engineOn, setEngine, engineOff, startMusic, stopMusic,
     get muted() { return muted; }, setMuted,
+    volumes() { if (ctx) { musicGain.gain.setTargetAtTime(0.4 * settings.music, ctx.currentTime, 0.03); fx.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.03); } },
+    crowd: (v = 1) => { noise(1.6, 0.16 * v, 1100, 0.6, 0, 'bandpass'); noise(1.1, 0.1 * v, 2100, 0.8, 0.12, 'bandpass'); },
     beep: (hi) => tone(hi ? 880 : 440, hi ? 0.5 : 0.22, 'square', 0.16),
     hit: (v = 1) => { noise(0.18, 0.25 * v, 500 + 600 * v); tone(140, 0.15, 'sine', 0.25 * v, -80); },
     boom: () => { noise(0.9, 0.45, 300, 0.5); tone(80, 0.7, 'sine', 0.4, -50); },
@@ -219,7 +245,28 @@ const blockKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'S
 addEventListener('keydown', (e) => { keys.add(e.code); if (blockKeys.has(e.code)) e.preventDefault(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-export const down = (...codes) => codes.some((c) => keys.has(c));
+const pad = new Set();
+export const down = (...codes) => codes.some((c) => keys.has(c) || pad.has(c));
+addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+
+/* Gamepad: stick or d-pad steers, right trigger gas, left trigger or B brake, A nitro/drift (and "yes" in menus), Y reset, Start pause. */
+let padOld = [];
+const tap = (code) => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code })); };
+function readPad() {
+  requestAnimationFrame(readPad);
+  const p = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
+  if (!p) { if (pad.size) pad.clear(); return; }
+  const b = p.buttons.map((q) => q.pressed || q.value > 0.3), x = p.axes[0] || 0, hit = (i) => b[i] && !padOld[i];
+  const set = (c, on) => (on ? pad.add(c) : pad.delete(c));
+  set('ArrowLeft', x < -0.3 || b[14]); set('ArrowRight', x > 0.3 || b[15]); set('ArrowUp', b[7]); set('ArrowDown', b[6] || b[1]);
+  const menu = [...document.querySelectorAll('.screen')].find((q) => !q.hidden);
+  set('Space', b[0] && !menu);
+  if (hit(0) && menu) { Sound.ensure(); menu.querySelector('.btns .btn')?.click(); }
+  if (hit(3)) tap('KeyR');
+  if (hit(9)) tap('KeyP');
+  padOld = b;
+}
+if (navigator.getGamepads) try { navigator.getGamepads(); requestAnimationFrame(readPad); } catch (_) { /* not allowed in this frame */ }
 
 // A touch button that holds a virtual key code while pressed.
 export function bindTouch(el, code) {
@@ -396,3 +443,45 @@ export function coach(id, steps) {
 let layout = null;
 const keyLabel = (k) => (layout && /^[A-Z]$/.test(k) && layout.get('Key' + k)?.toUpperCase()) || k;
 navigator.keyboard?.getLayoutMap?.().then((m) => { layout = m; document.querySelectorAll('kbd').forEach((k) => { k.textContent = keyLabel(k.textContent); }); }).catch(() => {});
+
+/* ---------- settings window: opened by any element with data-settings ---------- */
+export function wireSettings(gfx) {
+  const el = document.createElement('div'); el.className = 'screen'; el.id = 'settings'; el.hidden = true;
+  const bar = (k, name) => `<label class="slide"><span>${name}</span><input type="range" min="0" max="1" step="0.05" value="${settings[k]}" data-v="${k}" aria-label="${name}"></label>`;
+  el.innerHTML = `<div class="card" style="width:min(430px,100%)"><h2 class="title" style="font-size:38px">Settings</h2>${bar('music', 'Music')}${bar('sfx', 'Sound effects')}
+    <div class="lbl">Graphics</div><div class="row" id="gfxOpts">${[['auto', 'Auto', 'fits your device'], ['high', 'High', 'all effects'], ['low', 'Low', 'fastest']].map(([v, n, d]) => `<button class="opt" data-q="${v}">${n}<small>${d}</small></button>`).join('')}</div>
+    <div class="btns"><button class="btn" id="setDone">Done</button></div></div>`;
+  document.body.appendChild(el);
+  const paint = () => el.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === settings.gfx));
+  paint();
+  el.addEventListener('input', (e) => { const k = e.target.dataset.v; if (!k) return; settings[k] = +e.target.value; Sound.ensure(); Sound.volumes(); saveSettings(); });
+  el.addEventListener('change', (e) => { if (e.target.dataset.v === 'sfx') Sound.pick(); });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; settings.gfx = b.dataset.q; saveSettings(); gfx.setQuality(settings.gfx); paint(); });
+  $('setDone').addEventListener('click', () => { el.hidden = true; });
+  document.querySelectorAll('[data-settings]').forEach((b) => b.addEventListener('click', () => { el.hidden = false; b.blur(); }));
+}
+
+/* ---------- daily goal: one per calendar day, with a streak and bonus stars ---------- */
+export function dailyGoal(id, goals) {
+  const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+  const read = () => store.get(id + '-daily', null) || { day: 0, streak: 0, total: 0 };
+  return {
+    get goal() { return goals[today() % goals.length]; },
+    get done() { return read().day === today(); },
+    get streak() { const q = read(); return q.day >= today() - 1 ? q.streak : 0; },
+    get bonus() { return read().total; },
+    // Give it the round that just ended; returns true when that completes today's goal.
+    check(round) {
+      if (this.done || !this.goal.test(round)) return false;
+      store.set(id + '-daily', { day: today(), streak: this.streak + 1, total: this.bonus + 1 });
+      return true;
+    },
+    html() { const n = this.streak; return `<b>📅 Today</b><span>${this.goal.text}</span><i>${this.done ? '✅ Done' : '+1 ★'}${n > 0 ? ` · 🔥 ${n} day${n > 1 ? 's' : ''}` : ''}</i>`; },
+  };
+}
+export function popText(text) {
+  let box = $('pop');
+  if (!box) { box = document.createElement('div'); box.id = 'pop'; document.body.appendChild(box); }
+  const d = document.createElement('div'); d.textContent = text; box.prepend(d);
+  setTimeout(() => d.remove(), 1400); while (box.children.length > 2) box.lastChild.remove();
+}

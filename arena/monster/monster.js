@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import {
   $, clamp, lerp, damp, rand, ordinal, fmtTime, isTouch, setupRenderer, Sound, keys, down, bindTouch,
-  Particles, store, banner, skyDome, starField, wireChrome, fitRows, Portal, onPortal, coach,
+  Particles, store, banner, skyDome, starField, wireChrome, fitRows, Portal, onPortal, coach, wireSettings, dailyGoal,
 } from '../shared.js';
 import { OPTIONS, lookFor, setCustom, resetCustom, randomCustom, artUV, artTexture, numberTexture, lockOf, openPart, unlockedBetween } from './custom.js';
-import { updateCrowd, setNight, addPeople, addWavers, thinCrowd, clearCrowd } from './crowd.js';
+import { updateCrowd, setNight, addPeople, addWavers, thinCrowd, fullCrowd, clearCrowd } from './crowd.js';
 
 /* ---------------- data ---------------- */
 const G = 24, RW = 1.25, REST = 0.75, MAXC = 1.15;   // gravity, wheel radius, suspension travel
@@ -47,7 +47,8 @@ const CHALS = [
 /* ---------------- scene ---------------- */
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 2600);
-const gfx = setupRenderer($('c'), scene, camera, { bloomStrength: 0.28, bloomRadius: 0.4, bloomThreshold: 0.95, exposure: 0.95, onLow: () => { sun.castShadow = false; thinCrowd(); } });
+const gfx = setupRenderer($('c'), scene, camera, { bloomStrength: 0.28, bloomRadius: 0.4, bloomThreshold: 0.95, exposure: 0.95, onLow: () => { sun.castShadow = false; thinCrowd(); }, onHigh: () => { sun.castShadow = shadows; fullCrowd(); } });
+wireSettings(gfx);
 scene.environmentIntensity = 0.35;
 const shadows = !isTouch;
 gfx.renderer.shadowMap.enabled = shadows;
@@ -774,7 +775,17 @@ function syncTruck(t, dt) {
 let state = 'menu', chIdx = clamp(store.get('mt-ch', 0), 0, 5), truckIdx = clamp(store.get('mt-truck', 0), 0, 2);
 let trucks = [], player = null, time = 0, count = 0, lastBeep = 9, paused = false, shake = 0, frozen = false, auto = false, endT = 0;
 let score = 0, combo = 0, comboT = 0, crushed = 0, gate = 0, best = 0, jumps = [], jumpWait = 0, bestTrick = 0;
-const totalStars = () => Object.values(store.get('mt-best', {})).reduce((n, v) => n + (v.stars || 0), 0);
+const daily = dailyGoal('mt', [
+  { text: 'Win a Canyon Race', ch: 0, test: (q) => q.id === 'race' && q.stars === 3 },
+  { text: 'Score 8,000 in Car Crush', ch: 1, test: (q) => q.id === 'crush' && q.v >= 8000 },
+  { text: 'Jump 170 m in Mega Jump', ch: 4, test: (q) => q.id === 'jump' && q.v >= 170 },
+  { text: 'Finish Wild Dash in 75 seconds', ch: 3, test: (q) => q.id === 'dash' && q.v && q.v <= 75 },
+  { text: 'Score 7,000 in the Big Air Show', ch: 2, test: (q) => q.id === 'air' && q.v >= 7000 },
+  { text: 'Beat Goliath', ch: 5, test: (q) => q.id === 'boss' && q.stars === 3 },
+  { text: 'Smash 18 things in Car Crush', ch: 1, test: (q) => q.id === 'crush' && crushed >= 18 },
+]);
+const chalStars = () => Object.values(store.get('mt-best', {})).reduce((n, v) => n + (v.stars || 0), 0);
+const totalStars = () => chalStars() + daily.bonus; // daily goals count towards garage parts
 const guide = coach('mt', [
   { keys: ['W', '↑'], text: 'Hold for gas', done: () => player.speed > 14 },
   { keys: ['A', 'D'], touch: '◀ ▶', text: 'Steer', done: () => down('ArrowLeft', 'KeyA', 'TouchL', 'ArrowRight', 'KeyD', 'TouchR') },
@@ -807,6 +818,7 @@ function landed(t, air, clean) {
   if (air < 0.7) return;
   const pts = Math.round((air * 250 + t.peak * 30 + flips * 1000 * flips + rolls * 800 * rolls) / 10) * 10;
   score += pts; bestTrick = Math.max(bestTrick, pts);
+  if (t.isPlayer && state === 'play' && air > 0.9) Sound.crowd(clamp(air / 2, 0.4, 1));
   pop(`${[flips && (flips > 1 ? `${flips}× backflip` : 'Backflip'), rolls && (rolls > 1 ? `${rolls}× barrel roll` : 'Barrel roll')].filter(Boolean).join(' + ') || 'Big air'}  +${pts}`);
   if (flips + rolls) Sound.pick();
 }
@@ -923,7 +935,7 @@ function showMenu() {
 const fmtBest = (ch, v) => (ch.id === 'jump' ? v.toFixed(1) + ' m' : ['crush', 'air'].includes(ch.id) ? v.toLocaleString('en') + ' pts' : fmtTime(v));
 function renderMenu() {
   const b = store.get('mt-best', {});
-  $('total').textContent = `${totalStars()} / 18`;
+  $('total').textContent = `${chalStars()} / 18`; $('daily').innerHTML = daily.html();
   $('chalOpts').innerHTML = CHALS.map((c, i) => `<button class="opt ${i === chIdx ? 'on' : ''}" data-i="${i}"><b>${c.icon} ${c.name}</b><span class="stars">${starsFor(b[c.id]?.stars || 0)}</span><small>${b[c.id]?.v != null ? 'Best ' + fmtBest(c, b[c.id].v) : c.note}</small></button>`).join('');
   $('truckOpts').innerHTML = TRUCKS.map((t, i) => `<button class="opt ${i === truckIdx ? 'on' : ''}" data-i="${i}"><span style="color:${hex(lookFor(TRUCKS, i).color)}">●</span> ${t.name}<small>${t.note}</small></button>`).join('');
 }
@@ -1009,7 +1021,8 @@ function showResult() {
   const pb = v != null && v > 0 && (old?.v == null || (low ? v < old.v : v > old.v));
   all[ch.id] = { v: pb ? v : old?.v ?? null, stars: Math.max(stars, old?.stars || 0) };
   store.set('mt-best', all);
-  const parts = unlockedBetween(before, totalStars());
+  const dayDone = daily.check({ id: ch.id, stars, v }), parts = unlockedBetween(before, totalStars());
+  $('resDay').hidden = !dayDone; $('resDay').textContent = `📅 Daily goal done! +1 bonus ★ · 🔥 ${daily.streak} day streak`;
   $('resNew').hidden = !parts.length; $('resNew').textContent = parts.length ? `🎨 New in the garage: ${parts.join(', ')}` : '';
   if (stars === 3 && (old?.stars || 0) < 3) Portal.celebrate();
   $('resStars').innerHTML = [1, 2, 3].map((s) => `<span class="${s <= stars ? '' : 'off'}">⭐</span>`).join('');
@@ -1028,6 +1041,7 @@ function setPaused(p) {
   if (p) { Sound.engineOff(); Sound.stopMusic(); } else { Sound.engineOn('car'); Sound.startMusic(); last = performance.now(); }
 }
 const pick = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; fn(+b.dataset.i); Sound.ensure(); Sound.pick(); showMenu(); });
+$('daily').addEventListener('click', () => { chIdx = daily.goal.ch; store.set('mt-ch', chIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 pick('chalOpts', (i) => { chIdx = i; store.set('mt-ch', i); });
 pick('truckOpts', (i) => { truckIdx = i; store.set('mt-truck', i); });
 for (const id of ['go', 'restart']) $(id).addEventListener('click', start);
@@ -1045,7 +1059,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && state === 'garage') return showMenu();
   if (e.code === 'KeyP' || e.code === 'Escape') setPaused(!paused);
   if (e.code === 'KeyR' && state === 'play' && !paused && !player.finished && jumpWait <= 0) resetPlayer();
-  if (e.code === 'Enter' && e.target.tagName !== 'BUTTON' && !$('menu').hidden) start();
+  if (e.code === 'Enter' && e.target.tagName !== 'BUTTON' && !$('menu').hidden && $('settings').hidden) start();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
 bindTouch($('tLeft'), 'TouchL'); bindTouch($('tRight'), 'TouchR'); bindTouch($('tBrake'), 'TouchB'); bindTouch($('tNitro'), 'TouchN');
