@@ -14,6 +14,50 @@
   const save = () => Portal.setItem(KEY, JSON.stringify(store));
   const quiet = () => store.muted || Portal.siteMuted;
 
+  // ---------- Daily goal, streak and gift: reasons to come back tomorrow ----------
+  const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5); // local calendar day
+  const GOALS = [
+    { text: 'Serve 30 customers today', need: 30, of: (t) => t.served },
+    { text: 'Reach day 3 in one shift', need: 3, of: (t) => t.day },
+    { text: 'Get a ×9 combo', need: 9, of: (t) => t.combo },
+    { text: 'Finish a day without losing a customer', need: 1, of: (t) => t.perfect },
+    { text: 'Earn 250 coins today', need: 250, of: (t) => t.coins },
+    { text: 'Type at 30 WPM for a whole day', need: 30, of: (t) => t.wpm },
+  ];
+  const daily = {
+    get goal() { return GOALS[today() % GOALS.length]; },
+    get t() { // today's tallies, fresh each calendar day
+      if (!store.today || store.today.d !== today()) store.today = { d: today(), served: 0, day: 0, combo: 0, perfect: 0, coins: 0, wpm: 0 };
+      return store.today;
+    },
+    get done() { return store.goalDay === today(); },
+    get streak() { return (store.goalDay || 0) >= today() - 1 ? store.goalStreak || 0 : 0; },
+    get reward() { return 100 + 25 * Math.min(6, this.streak); },
+    progress() { return Math.min(this.goal.need, this.goal.of(this.t)); },
+    // Call after today's tallies change; pays out once when the goal is reached.
+    check() {
+      if (this.done || this.progress() < this.goal.need) return false;
+      const pay = this.reward;
+      store.goalStreak = this.streak + 1; store.goalDay = today(); store.coins += pay; if (R) R.coins += pay; save();
+      banner(`📅 Daily goal done! +${pay} 🪙`, 'good'); Sound.best(); burst(SW / 2, 140, 40, 'conf', ['#ff6b6b', '#ffd93d', '#6bcbff', '#7ee081', '#ff9ff3']);
+      paintHud();
+      return pay;
+    },
+    line() {
+      const s = this.streak, fire = s > 0 ? ` · 🔥 ${s} day${s > 1 ? 's' : ''}` : '';
+      return this.done ? `✅ Daily goal done${fire} · new goal tomorrow` : `📅 ${this.goal.text} · ${this.progress()}/${this.goal.need} · +${this.reward} 🪙${fire}`;
+    },
+  };
+  // A small gift for coming back on a new day (not on the very first visit).
+  let gift = 0;
+  function visit() {
+    const d = today();
+    if (store.lastVisit === d) return;
+    if (store.lastVisit) { store.visitStreak = store.lastVisit === d - 1 ? (store.visitStreak || 1) + 1 : 1; gift = 20 + 10 * Math.min(8, store.visitStreak); store.coins += gift; }
+    else store.visitStreak = 1;
+    store.lastVisit = d; save();
+  }
+
   // ---------- Sound (synthesised, no files) ----------
   const Sound = (() => {
     let ac = null, master = null;
@@ -171,9 +215,9 @@
     const bench = 1 + 0.12 * store.up.bench;
     const mix = day === 1 ? [1, 0, 0] : day === 2 ? [0.7, 0.3, 0] : day === 3 ? [0.4, 0.45, 0.15] : day < 6 ? [0.25, 0.45, 0.3] : [0.15, 0.45, 0.4];
     return {
-      total: 6 + day * 2,
+      total: day === 1 ? 6 : 6 + day * 2, // a short first day: the first win comes quickly
       gap: Math.max(1.05, 3.1 - day * 0.24),
-      patience: Math.max(7, 16 - day * 0.9) * bench,
+      patience: Math.max(7, 16 - day * 0.9) * bench * (day === 1 ? 1.25 : 1),
       mix,
     };
   }
@@ -196,7 +240,10 @@
     showKb(true);
     banner(`Day ${n} · ${SKIES[(n - 1) % SKIES.length].name}`, 'good');
     const TIPS = { 2: '🥞 New: longer orders!', 3: '🍦 New: two-word orders. Press SPACE between the words!', 5: '🌙 Night shift: the busiest crowd yet!' };
-    if (n === 1 && season) tip(`${season.icon} ${season.name} treats on the menu: +50% coins!`);
+    const fresh = !store.served && !R.served;
+    if (n === 1 && fresh) tip('⌨️ Type the words to serve customers. Start with the orange letter!');
+    else if (n === 1) tip(daily.done && season ? `${season.icon} ${season.name} treats on the menu: +50% coins!` : daily.line());
+    else if (n === 2 && !daily.done) tip(daily.line());
     else if (TIPS[n]) tip(TIPS[n]); else if (n > 1) tip('⚡ Busier today: customers are less patient!');
     amb.length = 0; parts.length = 0;
     playing = true; paused = false;
@@ -270,6 +317,7 @@
     const mult = (1 + 0.15 * store.up.tips) * (1 + Math.min(D.combo - 1, 10) * 0.1);
     const coins = Math.round((4 + c.word.replace(/ /g, '').length) * (0.6 + frac) * mult * (c.treat ? 1.5 : 1));
     D.coins += coins; D.served++; R.served++;
+    const t = daily.t; t.served++; t.combo = Math.max(t.combo, D.combo);
     c.state = 'fed'; c.fed = 0;
     fx.push({ kind: 'food', emoji: c.emoji, x0: 250, y0: 372, x1: c.x - 30, y1: GROUND - 150, t: 0 });
     fx.push({ kind: 'text', text: `+${coins}`, x: c.x, y: BUBBLE_Y[c.slot] - 50, t: 0, color: '#ffd23f' });
@@ -285,7 +333,7 @@
     }
     D.target = null;
     Sound.serve(); setTimeout(() => Sound.coin(), 160);
-    paintHud();
+    paintHud(); daily.check();
   }
 
   function useBrew() {
@@ -373,7 +421,7 @@
   const acc = () => (D.typed + D.mistakes ? Math.round(100 * D.typed / (D.typed + D.mistakes)) : 100);
   function bank() {
     const add = D.coins - D.banked; D.banked = D.coins;
-    store.coins += add; R.coins += add;
+    store.coins += add; R.coins += add; daily.t.coins += add;
     store.bestWpm = Math.max(store.bestWpm, wpm()); R.bestWpm = Math.max(R.bestWpm, wpm());
     save();
   }
@@ -382,13 +430,15 @@
   function endDay() {
     const before = { wpm: store.bestWpm, day: store.bestDay };
     stopPlay(); bank(); Sound.done();
+    const t = daily.t; t.day = Math.max(t.day, R.day); if (!D.lost) t.perfect = 1; if (D.served >= 4) t.wpm = Math.max(t.wpm, wpm());
+    const goalNow = daily.check();
     const stars = 1 + (D.lost === 0 ? 1 : 0) + (acc() >= 95 ? 1 : 0);
     const best = wpm() > before.wpm && before.wpm > 0 ? `🏆 New best: ${wpm()} WPM!` : R.day > before.day && before.day > 0 ? `🏆 New best: day ${R.day}!` : '';
     store.bestDay = Math.max(store.bestDay, R.day); store.served = (store.served || 0) + D.served; save();
     card({
       eyebrow: `Day ${R.day} complete`, title: D.lost ? 'Nice shift!' : 'Perfect day! ⭐',
       grid: [['Served', `${D.served}/${D.P.total}`], ['WPM', wpm()], ['Accuracy', `${acc()}%`], ['Coins', `+${D.coins}`]],
-      text: `Best combo ×${D.bestCombo}. Tomorrow gets busier.`, stars, best,
+      text: `Best combo ×${D.bestCombo}. Tomorrow gets busier.`, stars, best, daily: goalNow ? `🎉 Daily goal done! +${goalNow} 🪙 · 🔥 ${daily.streak} day${daily.streak > 1 ? 's' : ''}` : daily.line(), auto: true,
       btns: [
         ['▶ Double coins (watch ad)', 'ad', async (b) => {
           b.disabled = true;
@@ -414,6 +464,7 @@
       eyebrow: 'Out of hearts', title: `Shift over on day ${R.day}`,
       grid: [['Customers', R.served], ['Best WPM', R.bestWpm], ['Coins', `+${R.coins}`], ['Best day', store.bestDay]],
       text: 'Spend coins on upgrades to last longer next time.', btns,
+      daily: daily.done ? `${daily.line()}. 🎁 Come back tomorrow for a gift!` : `${daily.line()} · 🎁 Gift tomorrow!`,
     });
   }
 
@@ -440,6 +491,8 @@
       if (!s.shown) for (let i = 0; i < s.stars; i++) setTimeout(() => Sound.star(i), 250 + i * 250);
     }
     const bb = $('cardBest'); bb.hidden = !s.best; bb.textContent = s.best || '';
+    const dl = $('cardDaily'); dl.hidden = !s.daily; dl.textContent = s.daily || '';
+    clearInterval(autoT);
     if (s.best && !s.shown) setTimeout(() => Sound.best(), 1100);
     s.shown = true;
     const box = $('cardBtns'); box.innerHTML = '';
@@ -447,8 +500,26 @@
       if (cls === 'ad' && !Portal.hasAds && Portal.kind !== 'none') continue;
       const b = document.createElement('button'); b.className = `btn ${cls}`; b.textContent = label;
       if (label === 'Upgrades') badge(b);
-      b.addEventListener('click', () => { Sound.ensure(); fn(b); }); box.appendChild(b);
+      b.addEventListener('click', () => { clearInterval(autoT); Sound.ensure(); fn(b); }); box.appendChild(b);
     }
+    // The next day starts by itself after a short count, so the results card is not a place to stop. Any click stops the count.
+    const next = box.lastElementChild;
+    if (s.auto && !s.stopped && next) {
+      let left = 7; const base = next.textContent;
+      const tick = () => { next.textContent = `${base} (${left})`; next.style.setProperty('--fill', `${(7 - left) / 7 * 100}%`); };
+      next.classList.add('auto'); tick();
+      autoT = setInterval(() => {
+        if (document.hidden || $('card').hidden) return;
+        if (--left <= 0) { clearInterval(autoT); next.click(); } else tick();
+      }, 1000);
+      $('card').addEventListener('pointerdown', stopAuto, { once: true });
+    }
+  }
+  let autoT = 0;
+  function stopAuto(e) {
+    if (e && e.target.closest && e.target.closest('#cardBtns .auto')) return;
+    clearInterval(autoT); if (lastCard) lastCard.stopped = true;
+    const n = document.querySelector('#cardBtns .auto'); if (n) { n.textContent = n.textContent.replace(/ \(\d+\)$/, ''); n.classList.remove('auto'); }
   }
 
   let shopBack = null;
@@ -481,6 +552,8 @@
   }
   function paintMenu() {
     badge($('shopBtn'));
+    $('dailyBox').innerHTML = (gift ? `<b>🎁 Welcome back! Daily gift: +${gift} 🪙</b>` : '') + `<span>${daily.line()}</span>`;
+    if (gift) { gift = 0; Sound.ensure(); setTimeout(() => Sound.coin(), 300); }
     $('stats').textContent = store.bestDay ? `Best day: ${store.bestDay}  ·  Best WPM: ${store.bestWpm}  ·  🪙 ${store.coins}` : (store.coins ? `🪙 ${store.coins}` : '');
   }
   // How to play: shown once before the very first shift, and any time from the title or pause screen.
@@ -1259,11 +1332,13 @@
     const saved = parse(Portal.getItem(KEY));
     if (Object.keys(saved).length) { absorb(saved); paintMute(); paintMenu(); Sound.setMuted(quiet()); }
     Portal.loaded();
+    visit();
     // Portals want new players in gameplay straight away: day 1 starts by itself and teaches as you play.
-    startRun();
+    // Returning players open on the title screen, where today's gift, goal and streak wait for them.
+    if (store.served > 0) toMenu(); else startRun();
   });
   requestAnimationFrame(frame);
 
   // Test hook (used by the automated test only).
-  window.__tt = { get R() { return R; }, get D() { return D; }, store, handleKey, useBrew, dayParams, startDay, T1, T2, T3 };
+  window.__tt = { get R() { return R; }, get D() { return D; }, store, handleKey, useBrew, dayParams, startDay, T1, T2, T3, daily, today, visit, toMenu, stopAuto };
 })();

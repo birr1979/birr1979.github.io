@@ -211,3 +211,11 @@ kbd { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #
   .dots { display: none; } #help .btns { margin-top: 8px; } #help .btn.big, #help .btn { padding: 8px 24px; font-size: 16px; }
   .chal li { padding: 4px 8px; } .goal { display: none; }
 }
+
+/* Daily goal / gift (menu) and the goal line on result cards */
+.daily { display: grid; gap: 4px; margin: 10px auto 4px; padding: 10px 14px; max-width: 460px; border-radius: 14px; background: rgba(255, 210, 63, .14); border: 2px solid rgba(255, 210, 63, .7); font-weight: 700; font-size: 15px; line-height: 1.35; }
+.daily:empty { display: none; }
+.daily b { color: #ffd23f; font-size: 17px; }
+.dailyline { margin: 8px auto 0; padding: 7px 12px; max-width: 460px; border-radius: 12px; background: rgba(255, 210, 63, .14); font-weight: 700; font-size: 14px; }
+/* "Next day" button counting down to an automatic start */
+.btn.auto { background-image: linear-gradient(90deg, rgba(255, 255, 255, .28) var(--fill, 0%), transparent var(--fill, 0%)); }

@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Type Truck</title>
-  <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="Type Truck: run a street food truck by typing. Type each customer's order before they lose patience, earn tips and upgrade your truck.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script>window.GAME_PORTAL = 'none';</script>
+  <script>window.GAME_PORTAL = 'none'; window.PORTAL_ADS = false;</script>
 </head>
 <body>
   <canvas id="game" aria-label="Food truck street"></canvas>
@@ -36,6 +36,7 @@
       <p class="eyebrow">A typing game</p>
       <h1>Type <span>Truck</span></h1>
       <p class="sub">Customers line up at your food truck. Type their order to serve it before they run out of patience.</p>
+      <div class="daily" id="dailyBox"></div>
       <div class="btns">
         <button id="play" class="btn big">Open the truck</button>
         <button id="shopBtn" class="btn ghost">Upgrades</button>
@@ -54,6 +55,7 @@
       <div id="cardStars" class="stars" hidden></div>
       <p id="cardBest" class="best" hidden></p>
       <div class="grid" id="cardGrid"></div>
+      <p class="dailyline" id="cardDaily" hidden></p>
       <p class="sub" id="cardText"></p>
       <div class="btns" id="cardBtns"></div>
     </div>

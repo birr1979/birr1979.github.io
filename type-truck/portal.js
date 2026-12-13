@@ -69,8 +69,10 @@ const Portal = (() => {
     });
   }
 
+  // window.PORTAL_ADS (set by build.py) is false while a portal shows no ads yet, e.g. CrazyGames Basic Launch.
+  const adsOn = () => !!sdk && window.PORTAL_ADS !== false;
   async function midgame() {
-    if (!sdk) return;
+    if (!adsOn()) return;
     playStop();
     try {
       if (kind === 'poki') { await sdk.commercialBreak(() => emit('pause')); emit('resume'); }
@@ -104,7 +106,7 @@ const Portal = (() => {
 
   return {
     kind, init, loaded, playStart, playStop, midgame, rewarded, celebrate, getItem, setItem,
-    get hasAds() { return !!sdk; },
+    get hasAds() { return adsOn(); },
     get siteMuted() { return siteMuted; },
     on: (e, f) => listeners[e].push(f),
   };
