@@ -1,8 +1,8 @@
-// Tube Rush: race three AI ships through a twisting neon hyper-tube.
+// Vortex Pilot (was Tube Rush): race three AI ships through a twisting neon hyper-tube.
 import * as THREE from 'three';
 import {
   $, clamp, damp, rand, ordinal, fmtTime, setupRenderer, Sound, down, bindTouch,
-  Particles, store, banner, wireChrome, fitRows,
+  Particles, store, banner, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText,
 } from '../shared.js';
 
 const R_WALL = 7, R_SHIP = 5.7, R_IN = 3.3;
@@ -21,7 +21,24 @@ const RIVALS = [
   { name: 'Comet', color: 0xffb02e },
   { name: 'Pulsar', color: 0x9b6bff },
 ];
-const PLAYER = { name: 'You', color: 0x2ef2ff };
+// name, colour, stars needed in the portal version (our own site has everything open)
+const SKINS = [['Ice', 0x2ef2ff, 0], ['Lime', 0x5cff3d, 0], ['Mint', 0x3dffb0, 0], ['Sky', 0x3d8bff, 2], ['Gold', 0xffe13d, 4], ['Red', 0xff2b4a, 6],
+  ['Coral', 0xff7a5c, 8], ['Snow', 0xf2f6ff, 10], ['Toxic', 0xb4ff1a, 13], ['Ocean', 0x1a4dff, 16], ['Ruby', 0xc0103a, 20], ['Royal', 0xc77dff, 24]];
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+let opened = store.get('tr-open', []) || [];
+const raceStars = () => Object.values(store.get('tr-best', {})).reduce((n, b) => n + Math.max(0, 4 - (b.place || 9)), 0);
+const daily = dailyGoal('tr', [
+  { text: 'Win a race on Neon Pipe', course: 0, test: (q) => q.course === 0 && q.place === 1 },
+  { text: 'Finish a race with 3 crashes or fewer', course: 0, test: (q) => q.hits <= 3 },
+  { text: 'Grab 4 boost rings in one race', course: 1, test: (q) => q.rings >= 4 },
+  { text: 'Finish top 2 on Crimson Core', course: 1, test: (q) => q.course === 1 && q.place <= 2 },
+  { text: 'Slipstream for 3 seconds in one race', course: 0, test: (q) => q.draft >= 3 },
+  { text: 'Reach the podium on Hyperspace', course: 2, test: (q) => q.course === 2 && q.place <= 3 },
+]);
+const allStars = () => raceStars() + daily.bonus;
+const skinLock = (i) => (onPortal && SKINS[i][2] > allStars() && !opened.includes(i) ? SKINS[i][2] : 0);
+let skinIdx = clamp(store.get('tr-skin', 0), 0, SKINS.length - 1);
+const playerLook = () => ({ name: 'You', color: SKINS[skinIdx][1] });
 
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const TAU = Math.PI * 2;
@@ -259,9 +276,9 @@ function buildCourse(def) {
 }
 
 /* ---------------- ships ---------------- */
-function makeShip(look) {
+function makeShip(look, isPlayer) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: look.color, metalness: look === PLAYER ? 0.35 : 0.7, roughness: look === PLAYER ? 0.45 : 0.25 });
+  const paint = new THREE.MeshStandardMaterial({ color: look.color, metalness: isPlayer ? 0.35 : 0.7, roughness: isPlayer ? 0.45 : 0.25 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x12122a, metalness: 0.6, roughness: 0.3 });
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 10), paint);
   body.rotation.x = -Math.PI / 2;
@@ -286,26 +303,27 @@ function makeShip(look) {
   const holder = new THREE.Group();
   holder.add(g);
   scene.add(holder);
-  if (look === PLAYER) { g.scale.set(1.45, 1.2, 1.15); eng.scale.setScalar(0.6); eng.material.color.copy(bright(look.color, 0.85)); } // your ship: wider and bigger so it stays easy to see at speed
+  if (isPlayer) { g.scale.set(1.45, 1.2, 1.15); eng.scale.setScalar(0.6); eng.material.color.copy(bright(look.color, 0.85)); } // your ship: wider and bigger so it stays easy to see at speed
   return { holder, model: g, eng };
 }
 function newShip(look, isPlayer, skill) {
   return {
-    ...makeShip(look), look, name: look.name, isPlayer, skill,
+    ...makeShip(look, isPlayer), look, name: look.name, isPlayer, skill,
     s: 0, a: -Math.PI / 2, w: 0, v: 0, mul: 1, boost: 0, draft: 0, drafting: false, inv: 0,
     finished: false, finishTime: 0, next: 0, target: -Math.PI / 2, think: 0, mistake: 0, hits: 0,
   };
 }
 
-let ships = [], player = null, state = 'menu', courseIdx = store.get('tr-course', 0), diffIdx = store.get('tr-diff', 1);
-let raceTime = 0, countdown = 0, lastBeep = 4, resultAt = 0, paused = false, shake = 0;
+let ships = [], player = null, state = 'menu', courseIdx = store.get('tr-course', 0), diffIdx = store.get('tr-diff', onPortal ? 0 : 1);
+let raceTime = 0, countdown = 0, lastBeep = 4, resultAt = 0, paused = false, shake = 0, hold = false;
+let rings = 0, draftT = 0, lastPlace = 4; // this race, for daily goals and pop-ups
 
 function setupRace() {
   ships.forEach((s) => scene.remove(s.holder));
   buildCourse(COURSES[courseIdx]);
   const D = DIFFS[diffIdx];
   ships = RIVALS.map((r, i) => newShip(r, false, D.skill[i]));
-  player = newShip(PLAYER, true, 1);
+  player = newShip(playerLook(), true, 1);
   ships.push(player);
   const grid = [[0, -0.55], [0, 0.55], [-14, 0.9], [-8, 0]];
   const order = [0, 1, 2].sort(() => Math.random() - 0.5);
@@ -387,6 +405,7 @@ function stepShip(sh, dt) {
   }
   sh.draft = drafting ? Math.min(1, sh.draft + dt * 1.5) : Math.max(0, sh.draft - dt * 2);
   sh.drafting = drafting && sh.draft > 0.5;
+  if (sh.isPlayer && sh.drafting && state === 'race' && !sh.finished) draftT += dt;
   let skill = sh.isPlayer ? 1 : sh.skill;
   if (!sh.isPlayer && player && state === 'race') skill += clamp((player.s - sh.s) / 1400, -0.04, 0.06);
   sh.v = baseSpeed(sh.s) * skill * sh.mul * (1 + sh.draft * 0.12) + sh.boost;
@@ -415,7 +434,7 @@ function stepShip(sh, dt) {
     if (Math.abs(b.s - sh.s) < 1.6 && Math.abs(wrapA(b.a - sh.a)) < 0.3) {
       (b.taken ||= new Set()).add(sh);
       sh.boost = 34;
-      if (sh.isPlayer) { Sound.boost(); shake = Math.max(shake, 0.15); }
+      if (sh.isPlayer) { Sound.boost(); shake = Math.max(shake, 0.15); if (state === 'race' && !sh.finished) rings++; }
     }
   }
   // finish
@@ -453,8 +472,8 @@ function placeShip(sh, dt) {
 
 /* ---------------- flow ---------------- */
 function startRace() {
-  Sound.ensure();
-  paused = false;
+  Sound.ensure(); Portal.playStart(); guide.hide();
+  paused = false; rings = 0; draftT = 0; lastPlace = 4;
   state = 'count';
   setupRace();
   raceTime = 0;
@@ -470,6 +489,7 @@ function startRace() {
   Sound.startMusic();
 }
 function showMenu() {
+  Portal.playStop(); guide.hide();
   state = 'menu';
   paused = false;
   $('menu').hidden = false;
@@ -480,7 +500,12 @@ function showMenu() {
   Sound.engineOff();
   setupRace();
   raceTime = 0;
+  renderOpts();
+}
+function renderOpts() {
   const best = store.get('tr-best', {});
+  $('total').textContent = `${raceStars()} / 27`; $('daily').innerHTML = daily.html(); $('lockMsg').hidden = true;
+  $('shipOpts').innerHTML = SKINS.map((p, i) => { const lk = skinLock(i); return `<button class="${i === skinIdx ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${i}" title="${p[0]}" aria-label="${p[0]}${lk ? `, unlocks at ${lk} stars` : ''}" style="background:radial-gradient(circle at 35% 30%, #fff 0 8%, ${hex(p[1])} 30%, ${hex(new THREE.Color(p[1]).multiplyScalar(0.45).getHex())})">${lk ? '🔒' : ''}</button>`; }).join('');
   $('courseOpts').innerHTML = COURSES.map((c, i) => {
     const b = best[i + '-' + diffIdx];
     const medal = b ? ['', '🥇', '🥈', '🥉'][b.place] || '🏁' : '';
@@ -489,7 +514,7 @@ function showMenu() {
   $('diffOpts').innerHTML = DIFFS.map((d, i) => `<button class="opt ${i === diffIdx ? 'on' : ''}" data-d="${i}">${d.name}<small>${d.note}</small></button>`).join('');
 }
 function showResults() {
-  state = 'done';
+  state = 'done'; Portal.playStop(); guide.hide();
   Sound.engineOff();
   $('hud').hidden = true;
   $('pauseBtn').hidden = true;
@@ -500,11 +525,16 @@ function showResults() {
   $('medal').textContent = ['🥇', '🥈', '🥉', '🏁'][place - 1];
   $('resTitle').textContent = place === 1 ? 'You win!' : place === 2 ? 'So close!' : place === 3 ? 'Podium!' : 'Keep flying!';
   const key = courseIdx + '-' + diffIdx;
-  const best = store.get('tr-best', {});
+  const best = store.get('tr-best', {}), before = allStars();
   const prev = best[key];
   const pb = !prev || player.finishTime < prev.time;
   best[key] = { time: pb ? player.finishTime : prev.time, place: Math.min(place, prev ? prev.place : 9) };
   store.set('tr-best', best);
+  const dayDone = daily.check({ course: courseIdx, diff: diffIdx, place, hits: player.hits, rings, draft: draftT }), now = allStars();
+  const fresh = onPortal ? SKINS.filter((p) => p[2] > before && p[2] <= now).map((p) => p[0]) : [];
+  $('resDay').hidden = !dayDone; $('resDay').textContent = `📅 Daily goal done! +1 bonus ★ · 🔥 ${daily.streak} day streak`;
+  $('resNew').hidden = !fresh.length; $('resNew').textContent = `🎨 New ship colour: ${fresh.join(', ')}`;
+  if (place === 1 && (!prev || prev.place > 1)) Portal.celebrate();
   $('resSub').innerHTML = `${COURSES[courseIdx].name} · ${DIFFS[diffIdx].name} · ${player.hits} crash${player.hits === 1 ? '' : 'es'} ${pb ? '<span class="pb">NEW RECORD</span>' : `· record ${fmtTime(prev.time)}`}`;
   $('resTable').innerHTML = fitRows(order.map((sh, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: sh.name, info: (sh.finished ? '' : '≈ ') + fmtTime(est(sh)), me: sh.isPlayer })));
   $('next').textContent = `${COURSES[(courseIdx + 1) % COURSES.length].name} ▶`;
@@ -513,27 +543,46 @@ function showResults() {
 $('courseOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; courseIdx = +b.dataset.c; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('diffOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; diffIdx = +b.dataset.d; store.set('tr-diff', diffIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('go').addEventListener('click', startRace);
-$('again').addEventListener('click', startRace);
-$('next').addEventListener('click', () => { courseIdx = (courseIdx + 1) % COURSES.length; store.set('tr-course', courseIdx); startRace(); });
+// Between races a portal may show a short ad first.
+let waiting = false;
+async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step) { courseIdx = (courseIdx + step) % COURSES.length; store.set('tr-course', courseIdx); } startRace(); }
+$('again').addEventListener('click', () => replay(0));
+$('next').addEventListener('click', () => replay(1));
+$('daily').addEventListener('click', () => { courseIdx = daily.goal.course; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+wireSettings(gfx);
+$('shipOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return;
+  const i = +b.dataset.k, lk = skinLock(i);
+  if (lk) { // say how to earn it, and offer an ad when the portal has ads switched on
+    $('lockMsg').hidden = false; $('lockTxt').textContent = `Earn ${lk} ★ to unlock ${SKINS[i][0]} (you have ${allStars()})`; $('lockAd').hidden = !Portal.ads;
+    $('lockAd').onclick = async () => { $('lockAd').hidden = true; if (await Portal.rewarded()) { opened = [...opened, i]; store.set('tr-open', opened); skinIdx = i; store.set('tr-skin', i); showMenu(); } else $('lockTxt').textContent = 'No ad available right now'; };
+    return;
+  }
+  skinIdx = i; store.set('tr-skin', skinIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('toMenu').addEventListener('click', showMenu);
 $('quit').addEventListener('click', showMenu);
 $('restart').addEventListener('click', startRace);
 $('resume').addEventListener('click', () => setPaused(false));
 function setPaused(p) {
   if (state !== 'race' && state !== 'count') return;
-  paused = p;
+  paused = p; keys.clear(); p ? Portal.playStop() : Portal.playStart();
   $('pause').hidden = !p;
   if (p) { Sound.engineOff(); Sound.stopMusic(); } else { Sound.engineOn('ship'); Sound.startMusic(); last = performance.now(); }
 }
 wireChrome(() => setPaused(!paused));
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyP' || e.code === 'Escape') setPaused(!paused);
-  if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden) { e.preventDefault(); startRace(); }
+  if (e.repeat) return;
+  if (e.code === 'KeyP' || (e.code === 'Escape' && !onPortal)) setPaused(!paused); // Escape belongs to the portal's fullscreen
+  if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden && $('settings').hidden && e.target.tagName !== 'BUTTON') { e.preventDefault(); startRace(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
 bindTouch($('tL'), 'TouchL');
 bindTouch($('tR'), 'TouchR');
 let auto = false;
+const guide = coach('tr', [
+  { keys: ['A', 'D'], touch: '◀ ▶', text: 'Spin around the tube', done: () => down('ArrowLeft', 'KeyA', 'TouchL', 'ArrowRight', 'KeyD', 'TouchR') },
+  { keys: ['A', 'D'], touch: '◀ ▶', text: 'Fly through the cyan rings for a boost', done: () => rings > 0, max: 12 },
+  { keys: ['A', 'D'], touch: '◀ ▶', text: 'Tuck in right behind a rival to slipstream', done: () => player.drafting, max: 10 },
+]);
 
 /* ---------------- loop ---------------- */
 let camA = -Math.PI / 2;
@@ -596,6 +645,8 @@ function updateHud(dt) {
   $('spd').textContent = Math.round(player.v * 12);
   $('draft').textContent = player.boost > 5 ? '⚡ BOOST' : player.drafting ? '≋ SLIPSTREAM' : '';
   for (const sh of ships) sh.dot.style.left = clamp(sh.s / C.len, 0, 1) * 100 + '%';
+  if (state === 'race' && raceTime > 4 && !player.finished && place < lastPlace) popText(place === 1 ? 'You lead!' : `Up to ${ordinal(place)}`);
+  if (state === 'race') lastPlace = place;
 }
 
 let last = performance.now();
@@ -603,20 +654,25 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (hold) return;
   if (!paused) {
     update(dt);
     parts.update(dt);
-    if (state === 'race' || state === 'count') { updateHud(dt); Sound.setEngine(clamp((player.v - 40) / 80, 0, 1), player.boost > 5 ? 1 : 0); }
+    if (state === 'race' || state === 'count') { updateHud(dt); if (!player.finished) guide.update(dt); Sound.setEngine(clamp((player.v - 40) / 80, 0, 1), player.boost > 5 ? 1 : 0); }
   }
   updateCamera(paused ? 0 : dt);
   gfx.render(dt);
 }
 showMenu();
-requestAnimationFrame(frame);
+requestAnimationFrame((t) => {
+  frame(t); $('load')?.remove(); Portal.loaded();
+  if (onPortal && !store.get('tr-best', null)) startRace(); // new players land straight in a race
+});
 
 window.__tr = {
-  get state() { return state; }, get ships() { return ships; }, get C() { return C; },
-  startRace, showMenu,
+  get state() { return state; }, get ships() { return ships; }, get C() { return C; }, get player() { return player; }, get goals() { return { rings, draft: draftT }; },
+  startRace, showMenu, camera, gfx, hold(v) { hold = v; },
+  step(dt, cam) { update(dt); parts.update(dt); updateCamera(dt); cam?.(camera, player); gfx.render(0); },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) { update(step); parts.update(step); updateCamera(step); } },
   setCourse(i, d) { courseIdx = i; if (d != null) diffIdx = d; },
   autopilot(on) { auto = on; },
