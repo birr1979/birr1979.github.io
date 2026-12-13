@@ -261,7 +261,7 @@ function buildCourse(def) {
 /* ---------------- ships ---------------- */
 function makeShip(look) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: look.color, metalness: 0.7, roughness: 0.25 });
+  const paint = new THREE.MeshStandardMaterial({ color: look.color, metalness: look === PLAYER ? 0.35 : 0.7, roughness: look === PLAYER ? 0.45 : 0.25 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x12122a, metalness: 0.6, roughness: 0.3 });
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 10), paint);
   body.rotation.x = -Math.PI / 2;
@@ -286,6 +286,7 @@ function makeShip(look) {
   const holder = new THREE.Group();
   holder.add(g);
   scene.add(holder);
+  if (look === PLAYER) { g.scale.set(1.45, 1.2, 1.15); eng.scale.setScalar(0.6); eng.material.color.copy(bright(look.color, 0.85)); } // your ship: wider and bigger so it stays easy to see at speed
   return { holder, model: g, eng };
 }
 function newShip(look, isPlayer, skill) {
@@ -443,9 +444,9 @@ function placeShip(sh, dt) {
   sh.holder.quaternion.setFromRotationMatrix(_m4);
   sh.model.rotation.z = damp(sh.model.rotation.z, -sh.w * 0.22, 8, dt || 1);
   sh.model.position.y = Math.sin(raceTime * 6 + sh.s * 0.01) * 0.06;
-  sh.model.visible = !(sh.inv > 0 && Math.floor(raceTime * 20) % 2);
+  sh.model.visible = !(sh.inv > 0.45 && Math.floor(raceTime * 12) % 2);
   if (dt && sh.v > 1 && (!sh.isPlayer || Math.random() < 0.5)) {
-    _r.set(0, 0, sh.isPlayer ? 2.4 : 1.6).applyQuaternion(sh.holder.quaternion).add(sh.holder.position);
+    _r.set(0, 0, sh.isPlayer ? 3.4 : 1.6).applyQuaternion(sh.holder.quaternion).add(sh.holder.position);
     parts.emit(_r, _q.set(0, 0, 0), sh.boost > 5 ? 0xffffff : sh.look.color, sh.isPlayer ? 0.18 : 0.3 + (sh.boost > 5 ? 0.3 : 0), 0.4);
   }
 }
@@ -540,15 +541,15 @@ const camPos = new THREE.Vector3(), look = new THREE.Vector3();
 function updateCamera(dt) {
   const sh = state === 'menu' ? ships.reduce((a, b) => (a.s > b.s ? a : b)) : player;
   camA += wrapA(sh.a - camA) * (1 - Math.exp(-7 * dt));
-  const back = state === 'menu' ? 11 : 8;
+  const back = state === 'menu' ? 11 : 7;
   pathAt(sh.s - back, camPos).add(radial(camA, _q).multiplyScalar(state === 'menu' ? 1.5 : 2.4));
   pathAt(sh.s + 16, look).add(radial(sh.a, _q).multiplyScalar(3.4));
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.up.copy(radial(camA, _q).negate());
   camera.lookAt(look);
-  const fov = 70 + (sh.v - 60) * 0.35 + (sh.boost > 5 ? 8 : 0);
-  camera.fov = damp(camera.fov, clamp(fov, 66, 96), 3, dt);
+  const fov = 68 + (sh.v - 60) * 0.18 + (sh.boost > 5 ? 4 : 0);
+  camera.fov = damp(camera.fov, clamp(fov, 64, 82), 3, dt);
   camera.updateProjectionMatrix();
   space.position.copy(camera.position);
   // streaks of light inside the tube for speed
