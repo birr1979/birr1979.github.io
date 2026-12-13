@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   $, clamp, damp, rand, ordinal, fmtTime, setupRenderer, Sound, down, bindTouch,
-  Particles, store, banner, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText,
+  Particles, store, banner, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText, autoNext,
 } from '../shared.js';
 
 const R_WALL = 7, R_SHIP = 5.7, R_IN = 3.3;
@@ -532,13 +532,14 @@ function showResults() {
   store.set('tr-best', best);
   const dayDone = daily.check({ course: courseIdx, diff: diffIdx, place, hits: player.hits, rings, draft: draftT }), now = allStars();
   const fresh = onPortal ? SKINS.filter((p) => p[2] > before && p[2] <= now).map((p) => p[0]) : [];
-  $('resDay').hidden = !dayDone; $('resDay').textContent = `📅 Daily goal done! +1 bonus ★ · 🔥 ${daily.streak} day streak`;
+  $('resDay').hidden = false; $('resDay').textContent = daily.result(dayDone);
   $('resNew').hidden = !fresh.length; $('resNew').textContent = `🎨 New ship colour: ${fresh.join(', ')}`;
   if (place === 1 && (!prev || prev.place > 1)) Portal.celebrate();
   $('resSub').innerHTML = `${COURSES[courseIdx].name} · ${DIFFS[diffIdx].name} · ${player.hits} crash${player.hits === 1 ? '' : 'es'} ${pb ? '<span class="pb">NEW RECORD</span>' : `· record ${fmtTime(prev.time)}`}`;
   $('resTable').innerHTML = fitRows(order.map((sh, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: sh.name, info: (sh.finished ? '' : '≈ ') + fmtTime(est(sh)), me: sh.isPlayer })));
   $('next').textContent = `${COURSES[(courseIdx + 1) % COURSES.length].name} ▶`;
   $('result').hidden = false;
+  autoNext(place === 1 ? $('next') : $('again')); // winners move on to the next track, others get another go
 }
 $('courseOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; courseIdx = +b.dataset.c; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('diffOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; diffIdx = +b.dataset.d; store.set('tr-diff', diffIdx); Sound.ensure(); Sound.pick(); showMenu(); });

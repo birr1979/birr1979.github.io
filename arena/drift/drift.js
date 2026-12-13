@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   $, clamp, damp, rand, ordinal, fmtTime, isTouch, params, setupRenderer, Sound, down, bindTouch,
-  Particles, store, banner, skyDome, starField, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText } from '../shared.js';
+  Particles, store, banner, skyDome, starField, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText, autoNext } from '../shared.js';
 
 const W = 18;          // road width
 const LAPS = 3;
@@ -757,13 +757,14 @@ function showResults() {
   best[key] = { time: pb ? player.finishTime : prev.time, place: Math.min(place, prev ? prev.place : 9), lap: Math.min(player.bestLap, prev ? prev.lap || Infinity : Infinity) };
   store.set('nd-best', best);
   const dayDone = daily.check({ track: trackIdx, diff: diffIdx, place, boosts, full: fullBoosts }), now = allStars(), fresh = onPortal ? PAINTS.filter((p) => p[3] > before && p[3] <= now).map((p) => p[0]) : [];
-  $('resDay').hidden = !dayDone; $('resDay').textContent = `📅 Daily goal done! +1 bonus ★ · 🔥 ${daily.streak} day streak`;
+  $('resDay').hidden = false; $('resDay').textContent = daily.result(dayDone);
   $('resNew').hidden = !fresh.length; $('resNew').textContent = `🎨 New paint: ${fresh.join(', ')}`;
   if (place === 1 && (!prev || prev.place > 1)) Portal.celebrate();
   $('resSub').innerHTML = `${TRACKS[trackIdx].name} · ${DIFFS[diffIdx].name} · best lap ${fmtTime(player.bestLap)} ${pb ? '<span class="pb">NEW RECORD</span>' : `· record ${fmtTime(prev.time)}`}`;
   $('resTable').innerHTML = fitRows(order.map((c, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: c.name, info: (c.finished ? '' : '≈ ') + fmtTime(est(c)), me: c.isPlayer })));
   $('next').textContent = `${TRACKS[(trackIdx + 1) % TRACKS.length].name} ▶`;
   $('result').hidden = false;
+  autoNext(place === 1 ? $('next') : $('again')); // winners move on to the next track, others get another go
 }
 
 /* ---------------- camera + HUD ---------------- */

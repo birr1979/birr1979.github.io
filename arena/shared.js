@@ -476,8 +476,34 @@ export function dailyGoal(id, goals) {
       store.set(id + '-daily', { day: today(), streak: this.streak + 1, total: this.bonus + 1 });
       return true;
     },
+    // The line for the results card: just done, done earlier today, or what is still to do.
+    result(justDone) {
+      const n = this.streak;
+      return justDone ? `📅 Daily goal done! +1 bonus ★ · 🔥 ${n} day streak · new goal tomorrow`
+        : this.done ? `✅ Today's goal is done${n > 1 ? ` · 🔥 ${n} days` : ''} · come back tomorrow for a new one` : `📅 Today: ${this.goal.text} (+1 ★)`;
+    },
     html() { const n = this.streak; return `<b>📅 Today</b><span>${this.goal.text}</span><i>${this.done ? '✅ Done' : '+1 ★'}${n > 0 ? ` · 🔥 ${n} day${n > 1 ? 's' : ''}` : ''}</i>`; },
   };
+}
+// Count a results-screen button down and press it, so the results card is not a place to stop. Any tap or key on the
+// screen stops the count; nothing counts while the tab is hidden. Returns a function that cancels the count.
+export function autoNext(btn, secs = 8) {
+  const screen = btn.closest('.screen'), base = btn.textContent;
+  let left = secs, t = 0;
+  const paint = () => { btn.textContent = `${base} (${left})`; btn.style.backgroundImage = `linear-gradient(90deg, rgba(255,255,255,.3) ${(secs - left) / secs * 100}%, transparent 0)`; };
+  const stop = (e) => {
+    if (e && e.target === btn) return;
+    clearInterval(t); btn.textContent = base; btn.style.backgroundImage = '';
+    screen?.removeEventListener('pointerdown', stop, true); removeEventListener('keydown', stop, true);
+  };
+  paint();
+  t = setInterval(() => {
+    if (document.hidden) return;
+    if (screen?.hidden) return stop();
+    if (--left <= 0) { stop(); btn.click(); } else paint();
+  }, 1000);
+  screen?.addEventListener('pointerdown', stop, true); addEventListener('keydown', stop, true);
+  return stop;
 }
 export function popText(text) {
   let box = $('pop');
