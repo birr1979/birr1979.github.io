@@ -147,3 +147,4 @@ body, #menu, .hud { -webkit-user-select: none; -moz-user-select: none; user-sele
 @media (max-height: 520px) { .daily { margin-bottom: 6px; padding: 6px 12px; } }
 
 .title { padding-bottom: .16em; margin-bottom: 0; }
+@media (max-height: 520px) { #coach { bottom: auto; top: 24%; } } /* short phone screens: keep hints off the player at the bottom */
