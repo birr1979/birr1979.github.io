@@ -1,8 +1,10 @@
 // Birr Production Technologies: tabs (#home, #about, #services, #work, #games, #contact) and the contact form.
 'use strict';
 
-// The contact form posts in the background to this Google Form. Responses (and the owner's email
-// notifications) stay inside Google; no email address is shown on the site.
+// The contact form sends through Web3Forms, which emails each message to the owner's inbox
+// (the address lives in the Web3Forms account, never on this site). The access key is public by design.
+// If Web3Forms fails, the message goes to the Google Form below instead, so nothing is lost.
+const WEB3FORMS_KEY = 'f0edf197-7771-4ab3-8d58-29500d6cf2c6';
 // Visitor messages go to this Google Form (Name, Email, Address, Phone number, Comments).
 // The form must accept responses WITHOUT sign-in: in the form's Settings → Responses,
 // "Limit to 1 response" and "Restrict to users…" must both be OFF. Flip `ready` to true only
@@ -63,8 +65,21 @@ form.addEventListener('submit', async (e) => {
   });
   btn.disabled = true; note.className = 'small'; note.textContent = 'Sending…';
   try {
-    // Google Forms does not allow reading the reply cross-site, so a finished request counts as sent.
-    await fetch(GOOGLE_FORM.action, { method: 'POST', mode: 'no-cors', body: data });
+    if (f.get('botcheck')) throw new Error('bot');
+    let sent = false;
+    try {
+      const r = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          access_key: WEB3FORMS_KEY, subject: `Website message: ${f.get('topic')}`, from_name: 'birrprotech.com',
+          name: f.get('name'), email: f.get('email'), organization: org || 'Not given', phone: f.get('phone') || 'Not given',
+          topic: f.get('topic'), message: f.get('message'),
+        }),
+      });
+      sent = (await r.json()).success === true;
+    } catch { /* fall back below */ }
+    // Backup: Google Forms does not allow reading the reply cross-site, so a finished request counts as sent.
+    if (!sent) await fetch(GOOGLE_FORM.action, { method: 'POST', mode: 'no-cors', body: data });
     form.reset();
     note.className = 'small ok';
     note.textContent = '✅ Thank you! Your message was sent. We usually reply within one business day.';

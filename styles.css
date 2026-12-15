@@ -277,3 +277,6 @@ h1, h2 { letter-spacing: -.018em; }
 .cg-game .small { margin: 12px 0 0; }
 .cg-game:focus-visible { outline: 3px solid #5b3cc4; outline-offset: 3px; }
 @media (max-width: 720px) { .cg-game { grid-template-columns: 1fr; } }
+
+/* hidden trap field: people never see it, spam bots fill it in */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
