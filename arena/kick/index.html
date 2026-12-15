@@ -14,7 +14,7 @@
   .title { background: linear-gradient(180deg, #fff 25%, #9dffc4 62%, #ffd23d); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 14px rgba(67, 240, 138, .35)); }
   .btn { background: linear-gradient(135deg, #43f08a, #c8f53d 55%, #ffd23d); box-shadow: 0 6px 24px rgba(67, 240, 138, .3); }
   .eyebrow { margin: 0 0 6px; color: var(--pink); font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
-  .kit { width: 18px; height: 18px; border-radius: 50%; display: inline-block; flex: none; border: 2px solid rgba(255, 255, 255, .85); }
+  .kit { width: 27px; height: 18px; border-radius: 3px; display: inline-block; flex: none; border: 1.5px solid rgba(255, 255, 255, .85); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
   .teams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 8px 0 4px; }
   .teams button { display: flex; align-items: center; gap: 7px; padding: 8px 9px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, .07);
     color: var(--ink); font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; min-width: 0; }
@@ -64,7 +64,7 @@
   @media (max-height: 520px) {
     #board { left: max(10px, env(safe-area-inset-left)); transform: none; width: 230px; padding: 5px 9px; gap: 1px; }
     .srow { grid-template-columns: 13px 1fr auto 18px; gap: 5px; } .srow .nm { font-size: 12px; } .srow .sc { font-size: 15px; }
-    .dots i { width: 9px; height: 9px; border-width: 1.5px; } .dots { gap: 3px; } #board .kit { width: 13px; height: 13px; } #stage { font-size: 9px; }
+    .dots i { width: 9px; height: 9px; border-width: 1.5px; } .dots { gap: 3px; } #board .kit { width: 20px; height: 13px; } #stage { font-size: 9px; }
     #menu .sub, #menu .keys { display: none; } .teams { grid-template-columns: repeat(8, 1fr); gap: 5px; } .teams button { padding: 6px; justify-content: center; } .teams button span { display: none; }
     #teamName { display: inline; }
   }

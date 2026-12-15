@@ -17,6 +17,107 @@ const TEAMS = [
   ['Italy', '#1f5fbf', '#ffffff'], ['Ethiopia', '#078930', '#fcdd09'], ['Morocco', '#c1272d', '#006233'], ['Japan', '#0b1f5c', '#ffffff'],
   ['USA', '#ffffff', '#0a3161'], ['Mexico', '#006847', '#ffffff'], ['Nigeria', '#008751', '#ffffff'], ['Korea', '#cd2e3a', '#0047a0'],
 ].map(([name, c1, c2], i) => ({ name, c1, c2, gk: ['#16d4ff', '#c6ff2e', '#ff4fd8', '#ff8a00', '#9b6bff', '#00e0a4', '#ffd400', '#ff3355'][i % 8] }));
+// Each team's national flag, drawn on a canvas (used in the stands, on the banners, in the team picker and on the scoreboard).
+function star(g, cx, cy, r, ri = r * 0.382, rot = -Math.PI / 2) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = rot + (i * Math.PI) / 5, rr = i % 2 ? ri : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  g.closePath();
+}
+function pentagram(g, cx, cy, r, rot = -Math.PI / 2) { // the five crossing lines of a star
+  g.beginPath();
+  for (let i = 0; i <= 5; i++) { const a = rot + (i * 4 * Math.PI) / 5; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+  g.closePath();
+}
+function drawFlag(g, name, W, H) {
+  const hb = (...cols) => cols.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, (i * H) / cols.length, W, H / cols.length + 1); });
+  const vb = (...cols) => cols.forEach((c, i) => { g.fillStyle = c; g.fillRect((i * W) / cols.length, 0, W / cols.length + 1, H); });
+  const disc = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+  const cx = W / 2, cy = H / 2;
+  g.save();
+  switch (name) {
+    case 'Brazil': {
+      g.fillStyle = '#009c3b'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#ffdf00'; g.beginPath(); g.moveTo(W * 0.085, cy); g.lineTo(cx, H * 0.12); g.lineTo(W * 0.915, cy); g.lineTo(cx, H * 0.88); g.closePath(); g.fill();
+      disc(cx, cy, H * 0.25, '#002776');
+      g.strokeStyle = '#fff'; g.lineWidth = H * 0.035; g.beginPath(); g.arc(cx - H * 0.06, cy + H * 0.55, H * 0.6, -Math.PI * 0.64, -Math.PI * 0.3); g.stroke();
+      g.fillStyle = '#fff'; for (const [x, y] of [[0.47, 0.6], [0.53, 0.62], [0.5, 0.67], [0.44, 0.55], [0.56, 0.56], [0.48, 0.7]]) { star(g, W * x, H * y, H * 0.018); g.fill(); }
+      break;
+    }
+    case 'Argentina':
+      hb('#74acdf', '#ffffff', '#74acdf');
+      g.strokeStyle = '#f6b40e'; g.lineWidth = H * 0.018;
+      for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; g.beginPath(); g.moveTo(cx + Math.cos(a) * H * 0.07, cy + Math.sin(a) * H * 0.07); g.lineTo(cx + Math.cos(a) * H * 0.14, cy + Math.sin(a) * H * 0.14); g.stroke(); }
+      disc(cx, cy, H * 0.075, '#f6b40e'); break;
+    case 'France': vb('#0055a4', '#ffffff', '#ef4135'); break;
+    case 'England':
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#ce1124';
+      g.fillRect(cx - H * 0.1, 0, H * 0.2, H); g.fillRect(0, cy - H * 0.1, W, H * 0.2); break;
+    case 'Spain':
+      g.fillStyle = '#aa151b'; g.fillRect(0, 0, W, H); g.fillStyle = '#f1bf00'; g.fillRect(0, H * 0.25, W, H * 0.5);
+      g.fillStyle = '#aa151b'; g.fillRect(W * 0.22, H * 0.36, W * 0.1, H * 0.26); g.fillStyle = '#c8a000'; g.fillRect(W * 0.235, H * 0.33, W * 0.07, H * 0.04); break;
+    case 'Germany': hb('#000000', '#dd0000', '#ffce00'); break;
+    case 'Portugal': {
+      g.fillStyle = '#006600'; g.fillRect(0, 0, W * 0.4, H); g.fillStyle = '#ff0000'; g.fillRect(W * 0.4, 0, W * 0.6, H);
+      g.strokeStyle = '#ffe000'; g.lineWidth = H * 0.04; g.beginPath(); g.arc(W * 0.4, cy, H * 0.2, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#fff'; g.fillRect(W * 0.4 - H * 0.1, cy - H * 0.12, H * 0.2, H * 0.22);
+      g.fillStyle = '#ff0000'; g.fillRect(W * 0.4 - H * 0.075, cy - H * 0.095, H * 0.15, H * 0.17);
+      g.fillStyle = '#003399'; for (const [dx, dy] of [[0, -0.04], [-0.04, 0.01], [0.04, 0.01], [0, 0.01], [0, 0.06]]) g.fillRect(W * 0.4 + dx * H - H * 0.014, cy + dy * H - H * 0.014, H * 0.028, H * 0.028);
+      break;
+    }
+    case 'Netherlands': hb('#ae1c28', '#ffffff', '#21468b'); break;
+    case 'Italy': vb('#009246', '#ffffff', '#ce2b37'); break;
+    case 'Ethiopia': {
+      // green, yellow and red bands; a blue disc with a yellow pentagram and five rays between its points
+      hb('#078930', '#fcdd09', '#da121a');
+      const r = H * 0.3; disc(cx, cy, r, '#0f47af');
+      g.strokeStyle = '#fcdd09'; g.lineJoin = 'miter'; g.lineWidth = r * 0.085;
+      pentagram(g, cx, cy, r * 0.78); g.stroke();
+      const inner = r * 0.78 * 0.382;
+      for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + Math.PI / 5 + (i * 2 * Math.PI) / 5; g.beginPath(); g.moveTo(cx + Math.cos(a) * inner * 1.05, cy + Math.sin(a) * inner * 1.05); g.lineTo(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86); g.stroke(); }
+      break;
+    }
+    case 'Morocco':
+      g.fillStyle = '#c1272d'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#006233'; g.lineWidth = H * 0.045; pentagram(g, cx, cy * 1.03, H * 0.25); g.stroke(); break;
+    case 'Japan': g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); disc(cx, cy, H * 0.3, '#bc002d'); break;
+    case 'USA': {
+      for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#b22234'; g.fillRect(0, (i * H) / 13, W, H / 13 + 1); }
+      const cw = W * 0.4, ch = (H * 7) / 13; g.fillStyle = '#3c3b6e'; g.fillRect(0, 0, cw, ch);
+      g.fillStyle = '#fff';
+      for (let r = 0; r < 9; r++) for (let c = 0; c < (r % 2 ? 5 : 6); c++) { star(g, (cw / 12) * (2 * c + 1 + (r % 2)), (ch / 10) * (r + 1), ch * 0.038); g.fill(); }
+      break;
+    }
+    case 'Mexico':
+      vb('#006847', '#ffffff', '#ce1126');
+      g.strokeStyle = '#2e7d32'; g.lineWidth = H * 0.03; g.beginPath(); g.arc(cx, cy + H * 0.02, H * 0.15, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+      g.fillStyle = '#7a4a1e'; g.beginPath(); g.ellipse(cx, cy - H * 0.01, H * 0.075, H * 0.11, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#a0662a'; g.beginPath(); g.ellipse(cx + H * 0.05, cy - H * 0.06, H * 0.045, H * 0.035, -0.5, 0, Math.PI * 2); g.fill(); break;
+    case 'Nigeria': vb('#008751', '#ffffff', '#008751'); break;
+    case 'Korea': {
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      const r = H * 0.25, tilt = Math.atan2(2, 3);
+      g.translate(cx, cy); g.rotate(tilt);
+      g.fillStyle = '#cd2e3a'; g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fill();
+      g.fillStyle = '#0047a0'; g.beginPath(); g.arc(0, 0, r, 0, Math.PI); g.fill();
+      disc(-r / 2, 0, r / 2, '#cd2e3a'); disc(r / 2, 0, r / 2, '#0047a0');
+      g.rotate(-tilt);
+      // the four trigrams at the corners: bars, some broken in the middle
+      const tri = (ang, lines) => {
+        g.save(); g.rotate(ang); g.translate(0, -H * 0.38);
+        lines.forEach((full, i) => { const y = (i - 1) * H * 0.045, w = H * 0.2, h = H * 0.03; g.fillStyle = '#000';
+          if (full) g.fillRect(-w / 2, y - h / 2, w, h); else { g.fillRect(-w / 2, y - h / 2, w * 0.45, h); g.fillRect(w * 0.05, y - h / 2, w * 0.45, h); } });
+        g.restore();
+      };
+      const d = Math.atan2(3, 2);
+      tri(-d, [1, 1, 1]); tri(d, [0, 1, 0]); tri(Math.PI - d, [0, 0, 0]); tri(Math.PI + d, [1, 0, 1]);
+      break;
+    }
+    default: hb('#888', '#ccc');
+  }
+  g.restore();
+}
+const flagURLs = {};
+const flagURL = (t) => flagURLs[t.name] || (flagURLs[t.name] = (() => { const c = document.createElement('canvas'); c.width = 96; c.height = 64; drawFlag(c.getContext('2d'), t.name, 96, 64); return c.toDataURL(); })());
 const ROUNDS = [{ name: 'Round of 16', k: 0.18 }, { name: 'Quarter-final', k: 0.36 }, { name: 'Semi-final', k: 0.54 }, { name: 'Final', k: 0.72 }];
 const SKIN = ['#f1c7a5', '#e0b08a', '#c68e66', '#9c6644', '#6e452c', '#4a2e1e'];
 const HAIR = ['#14100e', '#2b1a10', '#4a2c16', '#7a4e26', '#c9a25a', '#0b0b0b'];
@@ -224,7 +325,7 @@ const crowd = (() => {
 })();
 /* flags and banners in the stands, in the two teams' colours */
 const tifo = (() => {
-  const texA = canvasTex(64, 64, () => {}), texB = canvasTex(64, 64, () => {});
+  const texA = canvasTex(192, 128, () => {}), texB = canvasTex(192, 128, () => {});
   const banA = canvasTex(1024, 160, () => {}), banB = canvasTex(1024, 160, () => {});
   const wave = (mat) => {
     mat.onBeforeCompile = (sh) => {
@@ -251,13 +352,15 @@ const tifo = (() => {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.56), new THREE.MeshLambertMaterial({ map: tex, color: 0xcfcfcf }));
     b.position.set(x, 1.62, -7.44); scene.add(b);
   }
-  const paintFlag = (tex, t) => { const g = tex.image.getContext('2d'); g.fillStyle = t.c1; g.fillRect(0, 0, 64, 64); g.fillStyle = t.c2; g.fillRect(0, 21, 64, 22); tex.needsUpdate = true; };
+  const paintFlag = (tex, t) => { drawFlag(tex.image.getContext('2d'), t.name, 192, 128); tex.needsUpdate = true; };
   const paintBanner = (tex, t) => {
     const g = tex.image.getContext('2d'), W = 1024, H = 160;
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? t.c2 : t.c1; g.fillRect((i * W) / 8, 0, W / 8 + 1, H); }
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 26, W, H - 52);
     g.font = '900 92px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-    g.fillText(t.name.toUpperCase(), W / 2, H / 2 + 4, W - 80); tex.needsUpdate = true;
+    g.fillText(t.name.toUpperCase(), W / 2, H / 2 + 4, W - 360);
+    for (const x of [24, W - 24 - 150]) { g.save(); g.translate(x, 30); drawFlag(g, t.name, 150, 100); g.restore(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 3; g.strokeRect(x, 30, 150, 100); }
+    tex.needsUpdate = true;
   };
   return { paint(a, b) { paintFlag(texA, a); paintFlag(texB, b); paintBanner(banA, a); paintBanner(banB, b); } };
 })();
@@ -311,16 +414,139 @@ const NAMES = ['SILVA', 'MARTIN', 'KIM', 'OKAFOR', 'TESFAYE', 'MÜLLER', 'ROSSI'
 const BOOTS = [['#111111', '#e8e8e8'], ['#f2f2f2', '#222222'], ['#ff3d6e', '#ffffff'], ['#2ef0ff', '#111111'], ['#ffd400', '#111111'], ['#ff7a00', '#111111'], ['#7cff4f', '#111111']];
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const randLook = (tall = 1) => ({
-  skin: pick(SKIN), hair: pick(HAIR), style: (Math.random() * 6) | 0, beard: Math.random() < 0.35, boot: pick(BOOTS), name: pick(NAMES), scale: rand(0.96, 1.04) * tall,
+  skin: pick(SKIN), hair: pick(HAIR), style: (Math.random() * 6) | 0, beard: Math.random() < 0.45 ? (Math.random() < 0.5 ? 2 : 1) : 0, eye: Math.random() < 0.8 ? pick(EYES.slice(0, 4)) : pick(EYES), boot: pick(BOOTS), name: pick(NAMES), scale: rand(0.96, 1.04) * tall,
 });
 const V2 = (r, y) => new THREE.Vector2(Math.max(0.0005, r), y);
 // Turn a profile [[radius, y], ...] (listed bottom to top) into a smooth solid.
 const lathe = (pts, n = 14) => new THREE.LatheGeometry(pts.map(([r, y]) => V2(r, y)), n);
+// The head's shape: a unit sphere pushed into a skull, jaw, chin, brow ridge and cheekbones (metres, centred on HEAD.c).
+const HEAD = { r: 0.105, sx: 0.86, sy: 1.08, sz: 0.97, c: 0.124 };
+const jawK = (y) => 1 - 0.3 * Math.max(0, -y) ** 1.5;
+function headShape(x, y, z) {
+  const below = Math.max(0, -y);
+  x *= jawK(y);
+  x *= 1 + 0.06 * Math.exp(-((y + 0.08) ** 2) / 0.03) * Math.max(0, z);                    // cheekbones
+  if (z < 0) z *= 1 - 0.42 * below + 0.05 * Math.max(0, y);                                 // round at the back, tucked in above the neck
+  else {
+    z *= 1 + 0.045 * Math.exp(-((y - 0.33) ** 2) / 0.008) * Math.exp(-(x * x) / 0.25);     // brow ridge
+    z *= 1 - 0.03 * Math.exp(-((y - 0.14) ** 2) / 0.008 - ((Math.abs(x) - 0.33) ** 2) / 0.015); // eye sockets
+    z *= 1 + 0.07 * Math.exp(-((y + 0.74) ** 2) / 0.02) * Math.exp(-(x * x) / 0.04);        // chin
+    z *= 1 - 0.05 * below * below;                                                          // the jaw line slopes back under the chin
+  }
+  return [x * HEAD.r * HEAD.sx, y * HEAD.r * HEAD.sy, z * HEAD.r * HEAD.sz];
+}
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// The hairline's height (metres above the head's centre) going round from the forehead (d = 0) past the ears to the nape (d = pi).
+const lineAt = (d) => 0.074 - 0.022 * smooth(0.35, 0.85, d) - 0.05 * smooth(1.15, 1.4, d) + 0.04 * smooth(1.6, 1.85, d) - 0.1 * smooth(1.9, 3.1, d);
+// Hair grown from the head's own shape: a shell above the hairline, thinning to nothing at its edge.
+function hairShell(thick, bump = 0, lift = 0) {
+  const geo = new THREE.SphereGeometry(1, 56, 40), p = geo.attributes.position, keep = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = Math.acos(clamp(z / (Math.hypot(x, z) || 1), -1, 1));
+    const yl = (lineAt(d) + lift) / (HEAD.r * HEAD.sy), k = smooth(yl - 0.02, yl + 0.16, y);
+    keep[i] = y > yl - 0.25;
+    const n = 1 + bump * Math.sin(x * 47) * Math.sin(y * 43) * Math.sin(z * 51);
+    // below the hairline the shell sinks just under the scalp, so its visible edge is a smooth line
+    const [hx, hy, hz] = headShape(x, y, z), len = Math.hypot(hx, hy, hz), f = 1 + ((lerp(-0.003, 0.0012, smooth(yl - 0.05, yl, y)) + thick * k * n) / len);
+    p.setXYZ(i, hx * f, hy * f, hz * f);
+  }
+  const idx = geo.index.array, out = [];
+  for (let t = 0; t < idx.length; t += 3) if (keep[idx[t]] && keep[idx[t + 1]] && keep[idx[t + 2]]) out.push(idx[t], idx[t + 1], idx[t + 2]);
+  geo.setIndex(out); geo.computeVertexNormals();
+  return geo;
+}
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const tone = (hex, f, a = 1, tint = null, tk = 0) => {
+  let c = rgbOf(hex).map((v) => v * f);
+  if (tint) { const t = rgbOf(tint); c = c.map((v, i) => v * (1 - tk) + t[i] * tk); }
+  return `rgba(${c.map((v) => Math.round(clamp(v, 0, 255))).join(',')},${a})`;
+};
+const EYES = ['#3b2314', '#2a1a10', '#4a2c16', '#5a3b1f', '#3d5a7a', '#4f6b3a', '#6a7f8f'];
+// Paint the face onto the head's texture. Positions are in metres on the head (x across, y up from its centre).
+function paintFace(tex, look, plain) {
+  const W = 1024, H = 512, g = tex.image.getContext('2d');
+  const RX = HEAD.r * HEAD.sx, RY = HEAD.r * HEAD.sy;
+  const th = (my) => Math.acos(clamp(my / RY, -1, 1));
+  const FY = (my) => (th(my) / Math.PI) * H;
+  const FX = (mx, my) => { const s = Math.max(0.08, Math.sin(th(my))); return (Math.acos(clamp(-mx / (RX * jawK(my / RY)) / s, -1, 1)) / (2 * Math.PI)) * W; };
+  const P = (mx, my) => [FX(mx, my), FY(my)];
+  const ell = (mx, my, rx, ry) => { const [X, Y] = P(mx, my); g.beginPath(); g.ellipse(X, Y, Math.abs(FX(mx + rx, my) - X), Math.abs(FY(my - ry) - Y), 0, 0, Math.PI * 2); };
+  const shape = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(...P(x, y)) : g.moveTo(...P(x, y)))); };
+  const curve = (a, c, b) => { g.moveTo(...P(...a)); g.quadraticCurveTo(...P(...c), ...P(...b)); };
+  const skin = look.skin, light = rgbOf(skin)[0] > 190, hair = look.hair;
+  g.filter = 'none'; g.globalAlpha = 1;
+  g.fillStyle = skin; g.fillRect(0, 0, W, H);
+  // soft modelling: darker round the eyes and under the jaw, a warm glow on the cheeks
+  g.filter = 'blur(7px)';
+  for (const s of [-1, 1]) { ell(s * 0.033, 0.017, 0.022, 0.014); g.fillStyle = tone(skin, 0.8, 0.55); g.fill(); }
+  ell(0, -0.1, 0.07, 0.03); g.fillStyle = tone(skin, 0.75, 0.6); g.fill();
+  for (const s of [-1, 1]) { ell(s * 0.045, -0.018, 0.02, 0.016); g.fillStyle = tone(skin, 1, light ? 0.16 : 0.1, '#d8645a', 0.5); g.fill(); }
+  ell(0, -0.072, 0.014, 0.008); g.fillStyle = tone(skin, 1.08, 0.5); g.fill(); // chin highlight
+  g.filter = 'none';
+  // hair painted on the scalp: full for most styles, stubble for the crest and shaved heads
+  const scalpA = look.style >= 4 ? 0.42 : 0.96;
+  for (let X = 0; X < W; X += 2) {
+    const phi = (X / W) * Math.PI * 2, d = Math.abs(((phi - Math.PI / 2 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    const Y = FY(lineAt(d));
+    const grd = g.createLinearGradient(0, Y - 10, 0, Y + 2); grd.addColorStop(0, tone(hair, 1, scalpA)); grd.addColorStop(1, tone(hair, 1, 0));
+    g.fillStyle = tone(hair, 1, scalpA); g.fillRect(X, 0, 2, Y - 10); g.fillStyle = grd; g.fillRect(X, Y - 10, 2, 12);
+  }
+  // beard: stubble or a full short beard, on the jaw, chin and upper lip
+  if (look.beard && !plain) {
+    const a = look.beard === 2 ? 0.78 : 0.36;
+    for (let X = 0; X < W; X += 2) {
+      const phi = (X / W) * Math.PI * 2, d = Math.abs(((phi - Math.PI / 2 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (d > 1.5) continue;
+      const top = d > 1.25 ? -0.004 : lerp(-0.052, -0.02, smooth(0.2, 0.8, d));
+      const Y = FY(top), grd = g.createLinearGradient(0, Y - 6, 0, Y + 8);
+      grd.addColorStop(0, tone(hair, 1, 0)); grd.addColorStop(1, tone(hair, 1, a * (d > 1.38 ? 1 - (d - 1.38) / 0.12 : 1)));
+      g.fillStyle = grd; g.fillRect(X, Y - 6, 2, 14);
+      g.fillStyle = tone(hair, 1, a * (d > 1.38 ? 1 - (d - 1.38) / 0.12 : 1)); g.fillRect(X, Y + 8, 2, FY(-RY * 0.86) - Y);
+    }
+    g.filter = 'blur(2px)'; ell(0, -0.0385, 0.019, 0.0042); g.fillStyle = tone(hair, 1, a); g.fill(); g.filter = 'none'; // moustache
+    for (let i = 0; i < 2600; i++) { const x = rand(-0.06, 0.06), y = rand(-0.11, -0.02); g.fillStyle = Math.random() < 0.5 ? tone(hair, 1.6, 0.2) : tone(skin, 0.8, 0.18); g.fillRect(...P(x, y), 2, 2); }
+  }
+  // eyes: whites shaped like almonds, iris and pupil, a dark lash line and a lid crease
+  const iris = look.eye || EYES[0];
+  for (const s of [-1, 1]) {
+    const ex = s * 0.033, ey = 0.016, w = 0.0125;
+    const almond = () => { g.beginPath(); curve([ex - w, ey], [ex - s * 0.002, ey + 0.0105], [ex + w, ey + 0.001]); g.quadraticCurveTo(...P(ex, ey - 0.0085), ...P(ex - w, ey)); g.closePath(); };
+    g.save(); almond(); g.fillStyle = '#e9e2da'; g.fill(); g.clip();
+    ell(ex, ey + 0.0005, 0.0062, 0.0062); g.fillStyle = iris; g.fill();
+    ell(ex, ey + 0.0005, 0.0062, 0.0062); g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke();
+    ell(ex, ey + 0.0005, 0.0027, 0.0027); g.fillStyle = '#080404'; g.fill();
+    ell(ex - 0.0018, ey + 0.0024, 0.0012, 0.0012); g.fillStyle = 'rgba(255,255,255,.9)'; g.fill();
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, W, FY(ey + 0.004)); // the upper lid's shadow on the eye
+    g.restore();
+    g.beginPath(); curve([ex - w * 1.05, ey], [ex - s * 0.002, ey + 0.0108], [ex + w * 1.05, ey + 0.001]); g.lineWidth = 3.2; g.strokeStyle = tone(hair, 0.5, 0.95); g.lineCap = 'round'; g.stroke();
+    g.beginPath(); curve([ex - w * 0.9, ey + 0.004], [ex, ey + 0.0145], [ex + w * 0.95, ey + 0.004]); g.lineWidth = 1.6; g.strokeStyle = tone(skin, 0.62, 0.7); g.stroke();
+    g.beginPath(); curve([ex - w * 0.8, ey - 0.0015], [ex, ey - 0.0082], [ex + w * 0.9, ey - 0.0008]); g.lineWidth = 1.2; g.strokeStyle = tone(skin, 0.7, 0.6); g.stroke();
+    // eyebrows: thick at the inner end, thinning outwards
+    for (let k = 0; k < 3; k++) {
+      g.beginPath(); curve([s * 0.013, 0.033 - k * 0.0012], [s * 0.03, 0.041 - k * 0.0008], [s * 0.05, 0.034]);
+      g.lineWidth = 6 - k * 1.6; g.strokeStyle = tone(hair, 0.85, 0.85); g.stroke();
+    }
+  }
+  // nose: the shadow beside the bridge and the nostrils; the shape itself is modelled
+  g.filter = 'blur(2px)';
+  for (const s of [-1, 1]) { ell(s * 0.0125, -0.006, 0.003, 0.02); g.fillStyle = tone(skin, 0.78, 0.5); g.fill(); ell(s * 0.0085, -0.0315, 0.0036, 0.0019); g.fillStyle = tone(skin, 0.4, 0.9); g.fill(); }
+  // the folds from the nose to the corners of the mouth
+  for (const s of [-1, 1]) { g.beginPath(); curve([s * 0.016, -0.028], [s * 0.025, -0.04], [s * 0.024, -0.052]); g.lineWidth = 2.5; g.strokeStyle = tone(skin, 0.75, 0.55); g.stroke(); }
+  g.filter = 'none';
+  // lips: a shaped upper lip with a cupid's bow, a fuller lower lip and the line between
+  const lipT = tone(skin, light ? 0.82 : 0.72, 1, '#9a3f3a', light ? 0.38 : 0.2), lipB = tone(skin, light ? 0.9 : 0.8, 1, '#a24a44', light ? 0.36 : 0.18);
+  const my = -0.047, mw = 0.0205;
+  g.beginPath(); g.moveTo(...P(-mw, my)); g.quadraticCurveTo(...P(-0.012, my + 0.0055), ...P(-0.005, my + 0.0058)); g.lineTo(...P(0, my + 0.0045)); g.lineTo(...P(0.005, my + 0.0058));
+  g.quadraticCurveTo(...P(0.012, my + 0.0055), ...P(mw, my)); g.quadraticCurveTo(...P(0, my - 0.001), ...P(-mw, my)); g.fillStyle = lipT; g.fill();
+  g.beginPath(); g.moveTo(...P(-mw, my)); g.quadraticCurveTo(...P(0, my - 0.001), ...P(mw, my)); g.quadraticCurveTo(...P(0, my - 0.0105), ...P(-mw, my)); g.fillStyle = lipB; g.fill();
+  g.beginPath(); g.moveTo(...P(-mw * 1.04, my + 0.0003)); g.quadraticCurveTo(...P(0, my - 0.0012), ...P(mw * 1.04, my + 0.0003)); g.lineWidth = 2; g.strokeStyle = tone(skin, 0.35, 0.9); g.stroke();
+  ell(0.003, my - 0.0055, 0.007, 0.0016); g.fillStyle = 'rgba(255,255,255,.12)'; g.fill(); // shine on the lower lip
+  tex.needsUpdate = true;
+}
 function makePerson(keeper, role = 'player') {
   const mat = {
-    shirt: std('#fff', 0.72), shorts: std('#fff', 0.66), socks: std('#fff', 0.8), band: std('#fff', 0.8), skin: std('#d9a37f', 0.52),
+    shirt: std('#fff', 0.72), shorts: std('#fff', 0.66), socks: std('#fff', 0.8), band: std('#fff', 0.8), skin: std('#d9a37f', 0.55),
     hair: std('#222', 0.95), boot: std('#141414', 0.35, 0.15), sole: std('#eee', 0.5), glove: std('#fff', 0.6), cuff: std('#fff', 0.6),
-    eye: std('#f4f1ea', 0.25), iris: std('#2a1a10', 0.2), lip: std('#9a5a48', 0.5),
   };
   const kitTex = canvasTex(512, 256, () => {}); mat.shirt.map = kitTex; mat.shirt.color.set(0xd6d6d6); // floodlit whites would glow
   const G = () => new THREE.Group();
@@ -338,31 +564,39 @@ function makePerson(keeper, role = 'player') {
   add(neck, lathe([[0.06, -0.02], [0.05, 0.04], [0.047, 0.1], [0.04, 0.13]], 12), mat.skin);
   add(neck, new THREE.TorusGeometry(0.058, 0.012, 6, 18).rotateX(Math.PI / 2).scale(1, 1, 0.8), mat.band, 0, 0.0, 0); // collar
   const head = G(); head.position.y = 0.08; neck.add(head);
-  add(head, new THREE.SphereGeometry(0.104, 24, 18).scale(0.87, 1.05, 0.98), mat.skin, 0, 0.135, -0.004);           // skull
-  add(head, new THREE.SphereGeometry(0.08, 18, 12).scale(0.92, 0.82, 0.98), mat.skin, 0, 0.07, 0.018);               // jaw
-  add(head, new THREE.SphereGeometry(0.014, 10, 8).scale(0.8, 1.45, 1.0), mat.skin, 0, 0.113, 0.1); // nose
-  add(head, new THREE.BoxGeometry(0.032, 0.008, 0.01), mat.lip, 0, 0.074, 0.093);
-  for (const sx of [-1, 1]) {
-    add(head, new THREE.SphereGeometry(0.0125, 10, 8).scale(1.25, 0.8, 0.6), mat.eye, sx * 0.034, 0.136, 0.085);
-    add(head, new THREE.SphereGeometry(0.0065, 8, 6), mat.iris, sx * 0.034, 0.136, 0.0915);
-    const brow = add(head, new THREE.BoxGeometry(0.036, 0.008, 0.012), mat.hair, sx * 0.036, 0.158, 0.092); brow.rotation.z = -sx * 0.12;
-    add(head, new THREE.SphereGeometry(0.024, 8, 6).scale(0.45, 1, 0.75), mat.skin, sx * 0.091, 0.12, -0.004);       // ears
+  // One sculpted head: a skull that narrows to the jaw and chin, with a brow ridge and cheekbones; the face is painted on.
+  const faceTex = canvasTex(1024, 512, () => {}); mat.face = std('#fff', 0.55); mat.face.map = faceTex;
+  const hg = new THREE.SphereGeometry(1, 56, 40);
+  { const p = hg.attributes.position;
+    for (let i = 0; i < p.count; i++) { const [x, y, z] = headShape(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, x, y, z); }
+    hg.computeVertexNormals();
+    const n = hg.attributes.normal, ws = 56; // smooth the seam where the sphere's texture wraps round
+    for (let iy = 0; iy <= 40; iy++) { const a = iy * (ws + 1), b = a + ws; const v = new THREE.Vector3().fromBufferAttribute(n, a).add(new THREE.Vector3().fromBufferAttribute(n, b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
+  add(head, hg, mat.face, 0, HEAD.c, 0);
+  { // the nose: narrow at the bridge, wider and further out at the tip, with nostril wings
+    const ng = new THREE.SphereGeometry(1, 18, 14), p = ng.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = (y + 1) / 2;
+      p.setXYZ(i, x * lerp(0.0122, 0.0056, h ** 0.6), y * 0.0235, z > 0 ? z * lerp(0.0145, 0.005, h ** 1.1) : z * 0.004);
+    }
+    ng.computeVertexNormals();
+    add(head, ng, mat.skin, 0, HEAD.c - 0.008, 0.0975).rotation.x = -0.1;
+    for (const sx of [-1, 1]) add(head, new THREE.SphereGeometry(0.0054, 10, 8).scale(1, 0.75, 0.7), mat.skin, sx * 0.0102, HEAD.c - 0.0285, 0.0962);
   }
-  // hair styles (one shows at a time) and a beard
-  const cap = (r, th) => new THREE.SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, Math.PI * th);
+  // an open mouth for shouting and celebrating (hidden when closed)
+  const mouth = add(head, new THREE.SphereGeometry(1, 16, 10), std('#2b0f0d', 0.9), 0, HEAD.c - 0.05, 0.087);
+  mouth.scale.set(0.017, 0.001, 0.012); mouth.visible = false;
+  for (const sx of [-1, 1]) add(head, new THREE.SphereGeometry(0.024, 10, 8).scale(0.45, 1, 0.75), mat.skin, sx * 0.087, HEAD.c + 0.002, -0.006); // ears
+  // hair styles (one shows at a time); the hairline, stubble and beards are painted on the face
   const hairs = [];
   const style = (...meshes) => { hairs.push(meshes); return meshes; };
-  { const m = add(head, cap(0.11, 0.5).scale(0.9, 1.0, 1.02), mat.hair, 0, 0.142, -0.012); m.rotation.x = -0.32; style(m); }                 // short
-  { const m = add(head, cap(0.106, 0.46).scale(0.89, 0.98, 1.0), mat.hair, 0, 0.14, -0.008); m.rotation.x = -0.3; style(m); }                // buzz cut
-  { const g = new THREE.SphereGeometry(0.125, 28, 18); const p = g.attributes.position;                                                       // curls
-    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), n = 1 + 0.07 * Math.sin(v.x * 140) * Math.sin(v.y * 130) * Math.sin(v.z * 150); p.setXYZ(i, v.x * n, v.y * n, v.z * n); }
-    g.computeVertexNormals(); const m = add(head, g.scale(0.9, 0.78, 0.95), mat.hair, 0, 0.175, -0.02); style(m); }
-  { const a = add(head, cap(0.11, 0.5).scale(0.9, 1.0, 1.02), mat.hair, 0, 0.142, -0.012); a.rotation.x = -0.32;                              // tied back
-    const b = add(head, new THREE.SphereGeometry(0.045, 12, 10), mat.hair, 0, 0.2, -0.1); style(a, b); }
-  { const a = add(head, cap(0.106, 0.46).scale(0.89, 0.98, 1.0), mat.hair, 0, 0.14, -0.008); a.rotation.x = -0.3;                            // mohawk
-    const b = add(head, new THREE.BoxGeometry(0.03, 0.04, 0.17), mat.hair, 0, 0.245, -0.01); b.rotation.x = 0.15; style(a, b); }
+  const shell = (...a) => add(head, hairShell(...a), mat.hair, 0, HEAD.c, 0);
+  style(shell(0.011, 0.08));                                                                                        // short
+  style(shell(0.004));                                                                                              // close crop
+  style(shell(0.02, 0.35, -0.004));                                                                                 // curls
+  style(shell(0.008, 0.05), add(head, new THREE.SphereGeometry(0.036, 14, 10), mat.hair, 0, HEAD.c + 0.07, -0.106)); // tied back in a bun
+  { const b = add(head, new THREE.SphereGeometry(1, 16, 12).scale(0.02, 0.028, 0.105), mat.hair, 0, HEAD.c + 0.1, -0.014); b.rotation.x = 0.22; style(b); } // crest
   style();                                                                                                                                    // shaved
-  const beard = add(head, new THREE.SphereGeometry(0.084, 18, 10, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.5).scale(0.94, 0.86, 1.0), mat.hair, 0, 0.078, 0.02);
   const shirtMat = mat.sleeve = std('#fff', 0.72);
   const arm = (sx) => {
     const sh = G(); sh.position.set(sx * 0.212, 0.44, 0); spine.add(sh);
@@ -402,7 +636,7 @@ function makePerson(keeper, role = 'player') {
   shadowAll(root, true, false);
   scene.add(root);
   return {
-    root, hips, spine, neck, head, shL, elL, shR, elR, hipL, kneeL, ankL, hipR, kneeR, ankR, mat,
+    root, hips, spine, neck, head, mouth, shL, elL, shR, elR, hipL, kneeL, ankL, hipR, kneeR, ankR, mat,
     // kit colours, shirt number and name, and the player's own looks
     dress(team, n, look = randLook()) {
       const gk = keeper, c1 = gk ? team.gk : team.c1, c2 = gk ? '#151a22' : team.c2;
@@ -411,10 +645,9 @@ function makePerson(keeper, role = 'player') {
       mat.shorts.color.set(gk ? '#151a22' : team.c2).multiplyScalar(0.84); mat.socks.color.set(c1).multiplyScalar(0.84);
       mat.band.color.set(gk ? '#111111' : trim).multiplyScalar(0.84); mat.cuff.color.set(team.c1).multiplyScalar(0.84);
       mat.skin.color.set(look.skin); mat.hair.color.set(look.hair); mat.glove.color.set('#f4f4f4');
-      mat.lip.color.set(look.skin).multiplyScalar(0.72);
       mat.boot.color.set(look.boot[0]).multiplyScalar(0.85); mat.sole.color.set(look.boot[1]).multiplyScalar(0.7);
       hairs.forEach((ms, i) => ms.forEach((m) => { m.visible = i === look.style; }));
-      beard.visible = look.beard && role !== 'ref';
+      paintFace(faceTex, look, role === 'ref');
       root.scale.setScalar(look.scale);
       // the shirt: u runs round the body from the chest (0) past the left side (0.25) to the back (0.5)
       const g = kitTex.image.getContext('2d'), W = 512, H = 256;
@@ -439,7 +672,7 @@ function makePerson(keeper, role = 'player') {
     },
   };
 }
-const BASE = { y: 0, lean: 0.04, twist: 0, side: 0, hy: 0, hp: 0, laF: 0.05, laO: 0.12, laE: 0.2, laT: 0, raF: 0.05, raO: 0.12, raE: 0.2, raT: 0, llF: 0, llO: 0.03, llK: 0.05, rlF: 0, rlO: 0.03, rlK: 0.05, roll: 0 };
+const BASE = { y: 0, lean: 0.04, twist: 0, side: 0, hy: 0, hp: 0, laF: 0.05, laO: 0.12, laE: 0.2, laT: 0, raF: 0.05, raO: 0.12, raE: 0.2, raT: 0, llF: 0, llO: 0.03, llK: 0.05, rlF: 0, rlO: 0.03, rlK: 0.05, roll: 0, mouth: 0 };
 const P = (o) => ({ ...BASE, ...o });
 function mix(a, b, t) { const o = {}; for (const k in BASE) o[k] = lerp(a[k], b[k], t); o.air = t < 0.5 ? a.air : b.air; return o; }
 const legH = (f, k) => 0.05 + 0.44 * Math.cos(f) + 0.42 * Math.cos(f - k) + 0.065;
@@ -449,6 +682,7 @@ function setPose(m, p) {
   m.hips.position.y = p.y; m.hips.rotation.set(0, 0, p.roll);
   m.spine.rotation.set(p.lean, p.twist, p.side);
   m.head.rotation.set(p.hp, p.hy, 0);
+  m.mouth.visible = p.mouth > 0.04; m.mouth.scale.y = 0.001 + 0.0135 * p.mouth;
   m.shL.rotation.set(-p.laF, 0, p.laO); m.elL.rotation.set(-p.laE, p.laT, 0);
   m.shR.rotation.set(-p.raF, 0, -p.raO); m.elR.rotation.set(-p.raE, -p.raT, 0);
   m.hipL.rotation.set(-p.llF, 0, p.llO); m.kneeL.rotation.x = p.llK; m.ankL.rotation.x = -0.25 * p.llK + 0.1;
@@ -472,20 +706,20 @@ const kickPose = (s) => { // s 0..1, foot meets the ball at 0.5
     laO: 1.25, laF: 0.35, laE: 0.3, raO: 0.45, raF: -0.5, raE: 0.4,
   }));
 };
-const cheerPose = (t) => { const j = Math.abs(Math.sin(t * 6.5)); return grounded(P({ laO: 2.75, raO: 2.75, laE: 0.35, raE: 0.35, laF: 0.2, raF: 0.2, hp: -0.35, llK: 0.25 * (1 - j), rlK: 0.25 * (1 - j), llF: 0.1 * (1 - j), rlF: 0.1 * (1 - j) }), j * 0.22); };
+const cheerPose = (t) => { const j = Math.abs(Math.sin(t * 6.5)); return grounded(P({ laO: 2.75, raO: 2.75, laE: 0.35, raE: 0.35, laF: 0.2, raF: 0.2, hp: -0.35, mouth: 0.7 + 0.3 * j, llK: 0.25 * (1 - j), rlK: 0.25 * (1 - j), llF: 0.1 * (1 - j), rlF: 0.1 * (1 - j) }), j * 0.22); };
 // both fists clenched and pumped, chest out
-const roarPose = (t) => { const p = 0.5 + 0.5 * Math.sin(t * 7); return grounded(P({ lean: -0.18, hp: -0.4, laO: 1.05, raO: 1.05, laF: 0.5 + 0.3 * p, raF: 0.5 + 0.3 * p, laE: 1.9, raE: 1.9, laT: 0.4, raT: 0.4, llO: 0.14, rlO: 0.14, llK: 0.15, rlK: 0.15 })); };
+const roarPose = (t) => { const p = 0.5 + 0.5 * Math.sin(t * 7); return grounded(P({ lean: -0.18, hp: -0.4, mouth: 0.75 + 0.25 * p, laO: 1.05, raO: 1.05, laF: 0.5 + 0.3 * p, raF: 0.5 + 0.3 * p, laE: 1.9, raE: 1.9, laT: 0.4, raT: 0.4, llO: 0.14, rlO: 0.14, llK: 0.15, rlK: 0.15 })); };
 // on both knees, sliding, arms up and head back
-const slidePose = () => P({ y: 0.6, lean: -0.32, hp: -0.55, laO: 2.4, raO: 2.4, laE: 0.3, raE: 0.3, laF: 0.5, raF: 0.5, llF: -0.05, rlF: -0.05, llO: 0.12, rlO: 0.12, llK: 1.95, rlK: 1.95 });
-const sadPose = () => grounded(P({ laO: 2.15, raO: 2.15, laE: 2.35, raE: 2.35, laF: 0.55, raF: 0.55, hp: 0.4, lean: 0.12 }));
+const slidePose = () => P({ y: 0.6, lean: -0.32, hp: -0.55, mouth: 1, laO: 2.4, raO: 2.4, laE: 0.3, raE: 0.3, laF: 0.5, raF: 0.5, llF: -0.05, rlF: -0.05, llO: 0.12, rlO: 0.12, llK: 1.95, rlK: 1.95 });
+const sadPose = () => grounded(P({ mouth: 0.25, laO: 2.15, raO: 2.15, laE: 2.35, raE: 2.35, laF: 0.55, raF: 0.55, hp: 0.4, lean: 0.12 }));
 // bent over, hands on knees
 const slumpPose = (t) => grounded(P({ lean: 0.85 + breathe(t) * 2, hp: -0.5, laF: 0.95, raF: 0.95, laO: 0.25, raO: 0.25, laE: 0.15, raE: 0.15, llF: 0.35, rlF: 0.35, llK: 0.55, rlK: 0.55, llO: 0.1, rlO: 0.1 }));
 const readyPose = (t) => grounded(P({ lean: 0.38, llF: 0.45, rlF: 0.45, llK: 0.85, rlK: 0.85, llO: 0.2, rlO: 0.2, laO: 0.6, raO: 0.6, laF: 0.5, raF: 0.5, laE: 0.55, raE: 0.55, hp: -0.3 }), 0.025 * Math.sin(t * 9));
 // a keeper making himself big on the line before the taker starts
 const bigPose = (t) => { const w = Math.sin(t * 2.2); return grounded(P({ lean: 0.12, llO: 0.22, rlO: 0.22, llF: 0.15, rlF: 0.15, llK: 0.35, rlK: 0.35, laO: 1.45 + 0.25 * w, raO: 1.45 - 0.25 * w, laE: 0.25, raE: 0.25, laF: 0.1, raF: 0.1, hp: -0.15 }), 0.03 * Math.abs(Math.sin(t * 4.4))); };
-const divePose = P({ laO: 2.85, raO: 2.85, laE: 0.1, raE: 0.1, laF: 0.25, raF: 0.25, llF: -0.15, llK: 0.35, rlF: 0.35, rlK: 0.7, hp: -0.15, y: 0 });
+const divePose = P({ mouth: 0.45, laO: 2.85, raO: 2.85, laE: 0.1, raE: 0.1, laF: 0.25, raF: 0.25, llF: -0.15, llK: 0.35, rlF: 0.35, rlK: 0.7, hp: -0.15, y: 0 });
 const lowPose = grounded(P({ lean: 0.55, llF: 0.95, rlF: 0.95, llK: 1.7, rlK: 1.7, llO: 0.35, rlO: 0.35, laF: 1.1, raF: 1.1, laO: 0.25, raO: 0.25, laE: 0.2, raE: 0.2, hp: -0.4 }));
-const jumpPose = P({ laO: 2.8, raO: 2.8, laE: 0.15, raE: 0.15, laF: 0.3, raF: 0.3, llF: 0.1, rlF: -0.05, llK: 0.4, rlK: 0.2, hp: -0.4, y: 0 });
+const jumpPose = P({ mouth: 0.5, laO: 2.8, raO: 2.8, laE: 0.15, raE: 0.15, laF: 0.3, raF: 0.3, llF: 0.1, rlF: -0.05, llK: 0.4, rlK: 0.2, hp: -0.4, y: 0 });
 
 const kicker = makePerson(false), keeper = makePerson(true);
 // match officials: the referee by the penalty area, the assistant on the goal line
@@ -499,14 +733,55 @@ assistant.dress(REF_KIT, '', { ...randLook(), style: 0, beard: false, boot: BOOT
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.22), new THREE.MeshStandardMaterial({ color: 0xd8c020, side: THREE.DoubleSide, roughness: 0.8 }));
   flag.position.set(-0.15, 0.25, 0); f.add(flag);
 }
+referee.elR.add(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.034, 0.016), std('#111', 0.4, 0.3))).position.set(0.012, -0.31, 0.03); // the whistle
 referee.root.position.set(5.0, 0, 10.2); referee.root.rotation.y = Math.atan2(-5.0, -10.2 + 5);
 assistant.root.position.set(-(HW + 5.5), 0, 0.05); assistant.root.rotation.y = Math.PI / 2;
+// The referee walks to a new spot between kicks, blows the whistle with his hand to his mouth, watches the ball,
+// and points back to the centre after a goal. The assistant shuffles on the goal line watching the keeper.
+const REF = { x: 5.0, z: 10.2, tx: 5.0, tz: 10.2, yaw: referee.root.rotation.y, ph: 0, last: 0, kick: -1, moveAt: 0 };
+const angTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 function poseOfficials(t) {
-  const b = ball.position;
-  const rp = stand(t, 1); rp.hy = clamp(Math.atan2(b.x - 5.0, b.z - 10.2) - referee.root.rotation.y, -0.9, 0.9) * 0.8;
-  if (S.screen === 'match' && S.phase === 'aim' && t - S.phaseT < 1.2) { rp.raO = 1.5; rp.raF = 0.9; rp.raE = 0.1; } // signals the kick can be taken
+  const b = ball.position, dt = clamp(t - REF.last, 0, 0.05); REF.last = t;
+  const inMatch = S.screen === 'match', sh = S.shot;
+  // pick a new spot after each result (or now and then on the menu)
+  const resultT = sh && sh.kind ? sh.t0 + sh.T : null;
+  const newSpot = (far) => { const a = rand(0, Math.PI * 2), r = far ? rand(1.2, 2.2) : rand(0.4, 0.8); REF.tx = clamp(REF.x + Math.cos(a) * r, 3.6, 6.4); REF.tz = clamp(REF.z + Math.sin(a) * r, 8.4, 12); };
+  if (inMatch && S.phase !== 'replay' && resultT !== null && REF.kick !== S.kicks && t > resultT + (sh.kind === 'goal' ? 1.1 : 0.5)) { REF.kick = S.kicks; newSpot(true); }
+  else if (inMatch && S.phase === 'aim' && !S.charging && t > REF.moveAt && t - S.phaseT > 2.5) { REF.moveAt = t + rand(3, 5); newSpot(false); } // shifting about while you line up
+  else if (!inMatch && t > REF.moveAt) { REF.moveAt = t + rand(3, 6); newSpot(true); }
+  const dx = REF.tx - REF.x, dz = REF.tz - REF.z, dist = Math.hypot(dx, dz);
+  const ballYaw = Math.atan2(b.x - REF.x, b.z - REF.z);
+  let rp;
+  if (dist > 0.06 && dt > 0) {
+    const sp = Math.min(dist / dt, dist > 1.2 ? 2.4 : 1.4);
+    REF.x += (dx / dist) * sp * dt; REF.z += (dz / dist) * sp * dt; REF.ph += sp * dt * 3.4;
+    REF.yaw += angTo(REF.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+    rp = runPose(REF.ph, sp > 1.6 ? 0.75 : 0.42); rp.lean = sp > 1.6 ? 0.14 : 0.06;
+    rp.hy = clamp(angTo(REF.yaw, ballYaw), -0.9, 0.9) * 0.6;
+  } else {
+    REF.yaw += angTo(REF.yaw, ballYaw) * Math.min(1, dt * 3);
+    rp = stand(t, 1); rp.hy = clamp(angTo(REF.yaw, ballYaw), -0.9, 0.9) * 0.8;
+    if (inMatch && (S.phase === 'runup' || S.phase === 'flight')) { rp.lean = 0.12; rp.hp = 0.08; }
+  }
+  // whistle to the lips, then the arm points to the spot
+  const sinceW = inMatch && S.whistleT !== undefined ? t - S.whistleT : 9;
+  const endW = inMatch && S.phase === 'done' && S.endT ? t - S.endT : 9;
+  if ((sinceW >= 0 && sinceW < 0.75) || (endW >= 0 && endW < 2.6)) {
+    const k = ease(clamp(Math.min(sinceW, endW) / 0.2, 0, 1));
+    rp = mix(rp, { ...rp, raF: 1.38, raO: -0.48, raE: 2.45, raT: 0.25, hp: -0.06, hy: 0 }, k);
+  } else if (inMatch && S.phase === 'aim' && sinceW < 1.8) { rp.raO = 1.35; rp.raF = 1.0; rp.raE = 0.1; }
+  if (inMatch && sh && sh.kind === 'goal' && t > resultT + 0.5 && t < resultT + 1.6) { // goal given: points back to the centre
+    const k = ease(clamp((t - resultT - 0.5) / 0.25, 0, 1));
+    rp.raF = lerp(rp.raF, 1.25, k); rp.raO = lerp(rp.raO, 0.25, k); rp.raE = lerp(rp.raE, 0.05, k); rp.twist = lerp(rp.twist, -0.25, k);
+  }
+  referee.root.position.set(REF.x, 0, REF.z); referee.root.rotation.y = REF.yaw;
   setPose(referee, rp);
-  const ap = stand(t, 2); ap.raO = 0.25; ap.raE = 0.5; ap.raF = 0.25; ap.hy = -0.35; ap.lean = 0.08;
+  // the assistant: side steps on the line, leaning in as the kick is taken
+  const ap = stand(t, 2), kicking = inMatch && (S.phase === 'runup' || S.phase === 'flight');
+  ap.raO = 0.25; ap.raE = 0.5; ap.raF = 0.25; ap.lean = kicking ? 0.22 : 0.1;
+  ap.hy = -0.35 + 0.3 * clamp((b.z - 3) / 8, 0, 1);
+  ap.llO = ap.rlO = 0.06 + 0.05 * Math.abs(Math.cos(t * 0.45));
+  assistant.root.position.z = 0.05 + 0.35 * Math.sin(t * 0.45);
   setPose(assistant, ap);
 }
 
@@ -533,7 +808,7 @@ function keeperAt(t) { // in goal units, as the save test uses
 /* ---------------- DOM ---------------- */
 const tip = $('tip');
 function setTip(t) { tip.hidden = !t; tip.textContent = t || ''; }
-const kitCss = (t) => `linear-gradient(135deg, ${t.c1} 50%, ${t.c2} 50%)`;
+const kitCss = (t) => `center / cover no-repeat url(${flagURL(t)})`;
 function renderHud() {
   const n = Math.max(5, S.me.length, S.them.length);
   for (const [row, arr, team, mine] of [[$('rowMe'), S.me, S.team, true], [$('rowThem'), S.them, S.opp, false]]) {
@@ -607,7 +882,7 @@ function startMatch() {
   S.me = []; S.them = []; S.m = { round: S.round, goals: 0, saves: 0, misses: 0, corner: 0, won: false, champ: false };
   crowd.colors(S.team, S.opp); tifo.paint(S.team, S.opp);
   keeperLooks.me = randLook(1.04); keeperLooks.them = randLook(1.04);
-  Portal.playStart(); whistle(2);
+  Portal.playStart(); whistle('start');
   nextKick();
 }
 const keeperLooks = { me: randLook(1.04), them: randLook(1.04) };
@@ -634,6 +909,7 @@ function nextKick() {
   kicker.dress(shooterTeam, nums[arr.length % nums.length], (S.kickerLook = randLook()));
   keeper.dress(keeperTeam, 1, S.turn === 'shoot' ? keeperLooks.them : keeperLooks.me);
   S.kick = { run0: 1e9, tk: 1e9 };
+  S.whistleT = clock; if (S.me.length + S.them.length > 0) whistle('kick'); // the referee blows for each kick
   renderHud();
   const veteran = stats.goals > 12;
   if (S.turn === 'shoot') {
@@ -652,6 +928,7 @@ function finishMatch(res) {
   if (S.phase === 'done') return;
   const id = S.matchId;
   S.phase = 'done'; renderHud(); Portal.playStop(); setTip(''); $('pauseBtn').hidden = true;
+  setTimeout(() => whistle('end'), 500); S.endT = clock + 0.5;
   const a = goals(S.me), b = goals(S.them);
   const score = `${S.team.name} ${a}–${b} ${S.opp.name}`;
   const champ = res === 'won' && S.round === ROUNDS.length - 1;
@@ -900,19 +1177,24 @@ function setLow(on) {
 }
 
 /* ---------------- sound ---------------- */
-function whistle(n = 1) { for (let i = 0; i < n; i++) { Sound.tone(2900, 0.32, 'sine', 0.12, 80, i * 0.42); Sound.tone(2960, 0.32, 'triangle', 0.06, 60, i * 0.42); } }
-const kickSound = () => { Sound.tone(170, 0.16, 'sine', 0.5, -120); Sound.noise(0.09, 0.25, 900); };
+const kickSound = () => { Sound.tone(150, 0.14, 'sine', 0.55, -100); Sound.noise(0.06, 0.22, 700); };
 const postSound = () => { Sound.tone(980, 0.6, 'triangle', 0.2, -60); Sound.tone(1460, 0.45, 'triangle', 0.12, -40); };
-const saveSound = () => { Sound.tone(120, 0.12, 'sine', 0.4, -60); Sound.noise(0.15, 0.3, 600); };
-const netSound = () => Sound.noise(0.35, 0.18, 2400, 0.5, 0, 'bandpass');
-const crowdRoar = () => { Sound.noise(2.2, 0.32, 1100, 0.6, 0, 'bandpass'); Sound.noise(1.8, 0.2, 2000, 0.8, 0.15, 'bandpass'); Sound.noise(1.6, 0.15, 500, 0.6, 0.05, 'bandpass'); };
-const groan = () => { Sound.noise(1.3, 0.25, 420, 0.6); Sound.tone(180, 1.0, 'sine', 0.04, -60); };
-// The supporters: a constant crowd bed, drums and rhythmic clapping, sung chants, whistles at the other team's taker,
-// a yell for goals and a groan for misses, all through a stadium echo. Everything is synthesised (no sound files).
+const saveSound = () => { Sound.tone(120, 0.12, 'sine', 0.4, -60); Sound.noise(0.12, 0.25, 500); };
+const netSound = () => Sound.noise(0.3, 0.14, 900, 0.5, 0, 'bandpass');
+// The crowd's own yells and groans come from Fans below; these add the low thump of a full stadium.
+const crowdRoar = () => { Sound.noise(1.6, 0.14, 380, 0.5); Sound.tone(70, 1.0, 'sine', 0.1, -20); };
+const groan = () => Sound.tone(150, 0.9, 'sine', 0.03, -50);
+const whistle = (kind) => Fans.whistle(kind);
+// The supporters: hundreds of voices murmuring, a bass drum and snare with clapping, a small brass band playing terrace tunes,
+// sung chants, air horns and a fanfare for goals, whistles and boos at the other team's taker, and the referee's whistle.
+// Everything is synthesised (no sound files) and goes through a stadium echo.
 const Fans = (() => {
-  let ctx = null, out = null, wet = null, bedGain = null, chatGain = null, noiseBuf = null, timer = null;
-  let mood = '', nextT = 0, step = 0, bpm = 120, pattern = 0, drums = 0, drumsTarget = 0, singing = false, chantEnd = 0, hushed = false, stopped = false;
+  let ctx = null, out = null, wet = null, murmur = null, rumble = null, noiseBuf = null, sylBuf = null, shaper = null, timer = null;
+  let mood = '', nextT = 0, step = 0, bpm = 116, pattern = 0, drums = 0, drumsTarget = 0, singing = false, songEnd = 0, hushed = false, stopped = false, key = 0;
   const onBeat = [];
+  const g0 = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const panTo = (node, p) => { if (!ctx.createStereoPanner) return node; const s = ctx.createStereoPanner(); s.pan.value = p; node.connect(s); return s; };
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function impulse(sec, decay) { // a big open stadium: long, diffuse tail
     const n = ctx.sampleRate * sec, b = ctx.createBuffer(2, n, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay) * (i < ctx.sampleRate * 0.02 ? i / (ctx.sampleRate * 0.02) : 1); }
@@ -921,94 +1203,169 @@ const Fans = (() => {
   function init() {
     if (out) return true;
     ctx = Sound.ensure(); if (!ctx || !Sound.bus) return false;
-    out = ctx.createGain(); out.gain.value = 0.9; out.connect(Sound.bus);
-    const conv = ctx.createConvolver(); conv.buffer = impulse(2.6, 2.4);
-    wet = ctx.createGain(); wet.gain.value = 0.5; wet.connect(conv); conv.connect(out);
-    // pink noise, stereo, for the crowd bed and for claps
-    const len = ctx.sampleRate * 4; noiseBuf = ctx.createBuffer(2, len, ctx.sampleRate);
+    const sr = ctx.sampleRate;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
+    out = g0(0.95); out.connect(comp); comp.connect(Sound.bus);
+    const conv = ctx.createConvolver(); conv.buffer = impulse(2.4, 2.6);
+    wet = g0(0.42); wet.connect(conv); conv.connect(out);
+    // pink noise: drum skins, claps and the low rumble of the stands
+    noiseBuf = ctx.createBuffer(2, sr * 4, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = noiseBuf.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+      for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
     }
-    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 800; lp.Q.value = 0.4;
-    bedGain = ctx.createGain(); bedGain.gain.value = 0;
-    src.connect(lp).connect(bedGain).connect(out); bedGain.connect(wet);
-    // the chatter band, slowly swelling and fading like thousands of conversations
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 0.9;
-    chatGain = ctx.createGain(); chatGain.gain.value = 0;
-    const lfo = ctx.createOscillator(), lfoG = ctx.createGain(); lfo.frequency.value = 0.17; lfoG.gain.value = 0.25;
-    const chatMod = ctx.createGain(); chatMod.gain.value = 1; lfo.connect(lfoG).connect(chatMod.gain); lfo.start();
-    src.connect(bp).connect(chatMod).connect(chatGain).connect(out);
-    src.start();
+    // a "syllable" signal: bursts of speech-like loudness with short gaps, which makes the synthetic voices talk
+    sylBuf = ctx.createBuffer(1, sr * 8, sr);
+    { const d = sylBuf.getChannelData(0); let i = 0, cur = 0;
+      while (i < d.length) { const len = Math.floor(sr * rand(0.07, 0.28)), target = Math.random() < 0.22 ? 0 : rand(0.35, 1); for (let k = 0; k < len && i < d.length; k++, i++) { cur += (target - cur) * 0.0025; d[i] = cur; } } }
+    // the murmur: many voices talking at once, each through a drifting vowel
+    murmur = g0(0); const mlp = ctx.createBiquadFilter(); mlp.type = 'lowpass'; mlp.frequency.value = 2600;
+    murmur.connect(mlp); mlp.connect(out); mlp.connect(wet);
+    const VOW = [[300, 870], [530, 1840], [660, 1720], [730, 1090]];
+    const groupIn = VOW.map(([a, b]) => {
+      const inp = g0(1), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+      f1.type = f2.type = 'bandpass'; f1.frequency.value = a; f2.frequency.value = b; f1.Q.value = 2.5; f2.Q.value = 3.5;
+      const vm = ctx.createBufferSource(); vm.buffer = sylBuf; vm.loop = true; vm.playbackRate.value = rand(0.4, 0.8);
+      vm.connect(g0(a * 0.45)).connect(f1.frequency); vm.connect(g0(b * 0.35)).connect(f2.frequency); vm.start(0, rand(0, 7));
+      inp.connect(f1); inp.connect(f2); f1.connect(murmur); f2.connect(g0(0.7)).connect(murmur);
+      return inp;
+    });
+    for (let i = 0; i < 20; i++) {
+      const o = ctx.createOscillator(), base = Math.random() < 0.7 ? rand(88, 150) : rand(170, 260);
+      o.type = 'sawtooth'; o.frequency.value = base;
+      const pm = ctx.createBufferSource(); pm.buffer = sylBuf; pm.loop = true; pm.playbackRate.value = rand(0.7, 1.3);
+      pm.connect(g0(base * 0.3)).connect(o.frequency);                       // the voice rises and falls as it talks
+      const am = ctx.createBufferSource(); am.buffer = sylBuf; am.loop = true; am.playbackRate.value = rand(0.85, 1.25);
+      const vg = g0(0); am.connect(g0(0.1)).connect(vg.gain);
+      panTo(o.connect(vg), rand(-0.9, 0.9)).connect(groupIn[i % groupIn.length]);
+      o.start(); pm.start(0, rand(0, 7.5)); am.start(0, rand(0, 7.5));
+    }
+    // the stands' low rumble (feet, distance), no hiss
+    const rs = ctx.createBufferSource(); rs.buffer = noiseBuf; rs.loop = true;
+    const rlp = ctx.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 240; rlp.Q.value = 0.3;
+    rumble = g0(0); rs.connect(rlp).connect(rumble).connect(out); rs.start();
+    // drums are hit hard: a soft clipper gives them punch
+    shaper = ctx.createWaveShaper(); const curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(2.2 * x); } shaper.curve = curve;
+    const dp = panTo(shaper, -0.2); dp.connect(out); dp.connect(g0(0.5)).connect(wet);
     timer = setInterval(sched, 40);
     return true;
   }
-  const g0 = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
-  const panTo = (node, p) => { if (!ctx.createStereoPanner) return node; const s = ctx.createStereoPanner(); s.pan.value = p; node.connect(s); return s; };
-  function drum(t, v, f0 = 105, f1 = 46, pan = 0) {
+  // ---- drums and clapping
+  function bass(t, v) { // the big bass drum
     const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.16);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    const p = panTo(o.connect(g), pan); p.connect(out); p.connect(wet);
-    o.start(t); o.stop(t + 0.55);
-    // the stick on the skin
+    o.frequency.setValueAtTime(96, t); o.frequency.exponentialRampToValueAtTime(47, t + 0.17);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+    o.connect(g).connect(shaper); o.start(t); o.stop(t + 0.66);
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), sg = ctx.createGain(); // the beater on the skin
+    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 1400;
+    sg.gain.setValueAtTime(v * 0.5, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    s.connect(f).connect(sg).connect(shaper); s.start(t, Math.random() * 3); s.stop(t + 0.05);
+  }
+  function snare(t, v) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(205, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.08);
+    g.gain.setValueAtTime(v * 0.7, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(shaper); o.start(t); o.stop(t + 0.14);
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), sg = ctx.createGain();
-    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 1500;
-    sg.gain.setValueAtTime(v * 0.6, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-    s.connect(f).connect(sg); sg.connect(out); sg.connect(wet);
-    s.start(t, Math.random() * 3); s.stop(t + 0.08);
+    s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.7;
+    sg.gain.setValueAtTime(v, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    s.connect(f).connect(sg).connect(shaper); s.start(t, Math.random() * 3); s.stop(t + 0.18);
   }
   function clap(t, v) { // a few thousand people clapping on the same beat: many short bursts, slightly out of time
-    for (let i = 0; i < 9; i++) {
-      const tt = t + Math.random() * 0.045, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = rand(900, 2400); f.Q.value = 1.1;
-      g.gain.setValueAtTime(v * rand(0.5, 1), tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + rand(0.05, 0.09));
+    for (let i = 0; i < 8; i++) {
+      const tt = t + Math.random() * 0.04, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = rand(800, 1700); f.Q.value = 1.3;
+      g.gain.setValueAtTime(v * rand(0.5, 1), tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + rand(0.04, 0.07));
       const p = panTo(s.connect(f).connect(g), rand(-0.85, 0.85)); p.connect(out); p.connect(wet);
-      s.start(tt, Math.random() * 3); s.stop(tt + 0.12);
+      s.start(tt, Math.random() * 3); s.stop(tt + 0.1);
     }
   }
-  // Voices: detuned saws through vowel formants. vowel: [F1, F2]
+  // ---- the brass band: bright trumpets with a lip "blat" at the start of each note and vibrato on long ones
+  function horn(t, d, midi, v, pan, cents = 0) {
+    const f = hz(midi) * Math.pow(2, (cents + rand(-4, 4)) / 1200), dd = Math.max(d, 0.1);
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o1.type = 'sawtooth'; o2.type = 'square';
+    for (const o of [o1, o2]) { o.frequency.setValueAtTime(f * 0.955, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.045); }
+    if (dd > 0.35) {
+      const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = rand(5.2, 6);
+      lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.008, t + 0.3); l.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+      l.start(t); l.stop(t + dd + 0.1);
+    }
+    lp.type = 'lowpass'; lp.Q.value = 2.2;
+    lp.frequency.setValueAtTime(f * 1.3, t); lp.frequency.exponentialRampToValueAtTime(Math.min(9000, f * 7.5), t + 0.04); lp.frequency.exponentialRampToValueAtTime(Math.min(7000, f * 4.5), t + 0.22);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.025); g.gain.exponentialRampToValueAtTime(v * 0.72, t + Math.min(0.12, dd * 0.6));
+    g.gain.setValueAtTime(v * 0.72, t + dd - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + dd + 0.06);
+    o1.connect(lp); o2.connect(g0(0.22)).connect(lp); lp.connect(g);
+    const p = panTo(g, pan); p.connect(out); p.connect(g0(1.4)).connect(wet);
+    o1.start(t); o2.start(t); o1.stop(t + dd + 0.1); o2.stop(t + dd + 0.1);
+  }
+  const SCALE = [0, 2, 4, 5, 7, 9, 11];
+  const third = (m) => { const pc = ((m % 12) + 12) % 12, i = SCALE.indexOf(pc); if (i < 0) return m - 3; let d = pc - SCALE[(i + 5) % 7]; if (d <= 0) d += 12; return m - d; };
+  // original terrace tunes for the band, in beats: [beat, midi, length]
+  const BRASS = [
+    [[0, 67, 0.5], [0.5, 72, 0.5], [1, 76, 0.5], [1.5, 79, 1], [3, 76, 0.5], [3.5, 79, 1.5]],
+    [[0, 72, 0.5], [0.5, 72, 0.25], [0.75, 72, 0.25], [1, 74, 0.5], [1.5, 76, 0.5], [2, 77, 0.5], [2.5, 76, 0.5], [3, 74, 1], [4, 72, 0.5], [4.5, 71, 0.5], [5, 72, 1.5]],
+    [[0, 67, 0.75], [0.75, 69, 0.25], [1, 72, 1], [2, 72, 0.5], [2.5, 74, 0.5], [3, 76, 1], [4, 74, 0.5], [4.5, 72, 0.5], [5, 69, 0.5], [5.5, 67, 1.5]],
+    [[0, 76, 0.5], [0.5, 76, 0.5], [1, 77, 0.5], [1.5, 79, 0.5], [2, 79, 0.5], [2.5, 77, 0.5], [3, 76, 0.5], [3.5, 74, 0.5], [4, 72, 1], [5, 74, 0.5], [5.5, 76, 1.5]],
+  ];
+  const FANFARE = [[0, 72, 0.25], [0.25, 72, 0.25], [0.5, 72, 0.25], [0.75, 77, 0.5], [1.25, 81, 0.25], [1.5, 84, 1.25], [3, 81, 0.25], [3.25, 84, 1.5]];
+  function brassTune(t, tune = BRASS[(Math.random() * BRASS.length) | 0], loud = 1) {
+    const spb = 60 / bpm;
+    for (const [b, m, len] of tune) {
+      const tt = t + b * spb, d = len * spb * 0.9;
+      horn(tt + rand(0, 0.012), d, m + key, 0.075 * loud, 0.35);
+      horn(tt + rand(0, 0.02), d, m + key, 0.05 * loud, 0.5, 9);        // a second trumpet, a touch out of tune
+      horn(tt + rand(0, 0.02), d, third(m) + key, 0.05 * loud, 0.25);   // harmony a third below
+      if (b % 2 === 0) horn(tt, Math.min(d, spb * 0.9), m + key - 24, 0.05 * loud, 0.3); // a low horn on the strong beats
+    }
+    const last = tune[tune.length - 1]; songEnd = t + (last[0] + last[2]) * spb;
+  }
+  function airHorn(t, d = 0.85) {
+    for (const f of [349, 440, 523]) {
+      const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f * rand(0.995, 1.005);
+      lp.type = 'lowpass'; lp.frequency.value = 2200;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.045, t + 0.02); g.gain.setValueAtTime(0.045, t + d - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      const p = panTo(o.connect(lp).connect(g), -0.5); p.connect(out); p.connect(wet); o.start(t); o.stop(t + d + 0.05);
+    }
+  }
+  // ---- voices: detuned saws through vowel formants. vowel: [F1, F2]
   function voices(t, dur, notes, vowel, v, spread = 1) {
     const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), mixG = ctx.createGain();
     f1.type = f2.type = 'bandpass'; f1.frequency.value = vowel[0]; f2.frequency.value = vowel[1]; f1.Q.value = 5; f2.Q.value = 7;
     lp.type = 'lowpass'; lp.frequency.value = 2600;
     mixG.connect(f1); mixG.connect(f2); f1.connect(g); f2.connect(g); g.connect(lp); lp.connect(out); lp.connect(wet);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.12); g.gain.setValueAtTime(v, t + dur - 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const n = 9;
+    const n = 10;
     for (let i = 0; i < n; i++) {
       const o = ctx.createOscillator(); o.type = 'sawtooth';
       const oct = i % 3 === 0 ? 0.5 : 1, det = Math.pow(2, rand(-28, 28) * spread / 1200);
-      o.frequency.setValueAtTime(440 * Math.pow(2, (notes[0][1] - 69) / 12) * oct * det, t);
+      o.frequency.setValueAtTime(hz(notes[0][1]) * oct * det, t);
       for (const [time, midiN, glide] of notes) {
-        const f = 440 * Math.pow(2, (midiN - 69) / 12) * oct * det;
+        const f = hz(midiN) * oct * det;
         if (glide) o.frequency.exponentialRampToValueAtTime(f, t + time); else o.frequency.setTargetAtTime(f, t + time + rand(0, 0.04), 0.03);
       }
-      const og = g0(1 / n); o.connect(og).connect(mixG);
+      o.connect(g0(1 / n)).connect(mixG);
       o.start(t); o.stop(t + dur + 0.05);
     }
-    // breath: the hiss of many voices
-    const s = ctx.createBufferSource(), sg = g0(0.6); s.buffer = noiseBuf; s.connect(sg).connect(mixG); s.start(t, Math.random() * 3); s.stop(t + dur);
   }
   const OH = [430, 820], AH = [720, 1150], OO = [320, 780];
-  // two short original terrace tunes, in beats: [beat, midi]
-  const TUNES = [
+  const TUNES = [ // sung terrace tunes, in beats: [beat, midi]
     [[0, 62], [1, 62], [1.5, 62], [2, 66], [3, 64], [4, 62], [5, 59], [6, 62], [8, null]],
     [[0, 57], [0.5, 62], [1.5, 62], [2, 64], [2.5, 66], [3, 69], [4.5, 66], [5, 64], [6, 62], [8, null]],
     [[0, 64], [1, 64], [2, 64], [2.5, 62], [3, 64], [3.5, 66], [4, 67], [5, 66], [6, 64], [8, null]],
   ];
   function chant(t) {
     const spb = 60 / bpm, tune = TUNES[(Math.random() * TUNES.length) | 0];
-    const notes = tune.filter((n) => n[1] !== null).map(([b, m]) => [b * spb, m - 12]);
+    const notes = tune.filter((n) => n[1] !== null).map(([b, m]) => [b * spb, m - 12 + key]);
     const dur = tune[tune.length - 1][0] * spb;
-    voices(t, dur, notes, OH, 0.22);
-    chantEnd = t + dur;
+    voices(t, dur, notes, OH, 0.2);
+    songEnd = t + dur;
   }
-  // Patterns over 8 eighth-notes: drum strength, clap strength.
+  // Patterns over 8 eighth-notes: bass drum, snare, clapping.
   const PATTERNS = [
-    { d: [1, 0, 0.8, 0, 0.9, 0.8, 0.9, 0], c: [1, 0, 1, 0, 1, 1, 1, 0] },       // boom . boom . boom boom boom .
-    { d: [1, 0, 0.6, 0, 0.9, 0, 0.6, 0], c: [0, 0, 1, 0, 0, 0, 1, 0] },         // steady, claps on the backbeat
-    { d: [1, 0.5, 0.7, 0.5, 1, 0.5, 0.7, 0.5], c: [1, 0, 1, 0, 1, 0, 1, 0] },   // fast, after a goal
+    { b: [1, 0, 0, 0, 1, 0, 0, 0], s: [0, 0, 1, 0, 0, 0, 1, 0], c: [0, 0, 1, 0, 0, 0, 1, 0] },         // boom . clap . boom . clap
+    { b: [1, 0, 1, 0, 1, 1, 1, 0], s: [0, 0, 0, 0, 0, 0, 0, 0], c: [1, 0, 1, 0, 1, 1, 1, 0] },         // boom . boom . boom boom boom .
+    { b: [1, 0, 0.7, 0, 1, 0, 0.7, 0], s: [0, 0.35, 0, 1, 0, 0.35, 0, 1], c: [1, 0, 1, 0, 1, 0, 1, 0] }, // fast, after a goal
   ];
   function sched() {
     if (!ctx || stopped) return;
@@ -1018,49 +1375,75 @@ const Fans = (() => {
     while (nextT < ctx.currentTime + 0.16) {
       const s = step % 8, pat = PATTERNS[pattern];
       if (drums > 0.05) {
-        const dv = pat.d[s] * drums, cv = pat.c[s] * drums;
-        if (dv > 0) { drum(nextT, 0.5 * dv, s === 0 ? 100 : 118, s === 0 ? 44 : 52, -0.2); drum(nextT + 0.012, 0.28 * dv, 150, 70, 0.3); }
-        if (cv > 0) clap(nextT + 0.02, 0.11 * cv);
-        if (dv > 0.5) { const when = (nextT - ctx.currentTime) * 1000; setTimeout(() => onBeat.forEach((f) => f(dv)), Math.max(0, when)); }
+        const bv = pat.b[s] * drums, sv = pat.s[s] * drums, cv = pat.c[s] * drums;
+        if (bv > 0) bass(nextT, 0.8 * bv);
+        if (sv > 0) snare(nextT, 0.32 * sv);
+        if (cv > 0) clap(nextT + 0.015, 0.075 * cv);
+        if (bv > 0.5) { const when = (nextT - ctx.currentTime) * 1000; setTimeout(() => onBeat.forEach((f) => f(bv)), Math.max(0, when)); }
       }
-      if (s === 0 && singing && drums > 0.5 && nextT > chantEnd + 1.5 && step % 16 === 0 && Math.random() < 0.45) chant(nextT);
+      if (s === 0 && step % 16 === 0 && singing && drums > 0.5 && nextT > songEnd + 0.6 && Math.random() < 0.7) {
+        if (Math.random() < 0.6) brassTune(nextT); else chant(nextT);
+      }
       nextT += spb; step++;
     }
   }
-  function level(bed, chat, tc = 0.6) {
+  function level(talk, low, tc = 0.6) {
     const t = ctx.currentTime;
-    bedGain.gain.setTargetAtTime(bed, t, tc); chatGain.gain.setTargetAtTime(chat, t, tc);
+    murmur.gain.setTargetAtTime(talk, t, tc); rumble.gain.setTargetAtTime(low, t, tc);
   }
   function whistles(t) { // the home end whistles at the other team's taker
-    for (let i = 0; i < 14; i++) {
-      const o = ctx.createOscillator(), g = ctx.createGain(), tt = t + rand(0, 0.9), d = rand(0.3, 1.1), f = rand(2300, 3600);
+    for (let i = 0; i < 12; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), tt = t + rand(0, 0.9), d = rand(0.3, 1.1), f = rand(2300, 3400);
       o.type = 'sine'; o.frequency.setValueAtTime(f, tt); o.frequency.linearRampToValueAtTime(f * rand(0.92, 1.08), tt + d);
-      g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.018, tt + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, tt + d);
+      g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.014, tt + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, tt + d);
       const p = panTo(o.connect(g), rand(-0.9, 0.9)); p.connect(out); p.connect(wet); o.start(tt); o.stop(tt + d + 0.05);
     }
-    voices(t + 0.2, 1.8, [[0, 47], [1.6, 45, true]], OO, 0.12, 2.5); // booing
+    voices(t + 0.2, 1.8, [[0, 47], [1.6, 45, true]], OO, 0.13, 2.5); // booing
+  }
+  // the referee's pea whistle: a bright tone with a fast trill from the ball rattling inside
+  function blast(t, d, v = 0.16) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), am = g0(0.68), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(2620, t); o.frequency.exponentialRampToValueAtTime(3020, t + 0.05);
+    o2.type = 'sine'; o2.frequency.setValueAtTime(5240, t); o2.frequency.exponentialRampToValueAtTime(6040, t + 0.05);
+    lfo.frequency.value = rand(30, 38); const fm = g0(160), amd = g0(0.32);
+    lfo.connect(fm); fm.connect(o.frequency); lfo.connect(amd); amd.connect(am.gain);
+    o.connect(am); o2.connect(g0(0.12)).connect(am); am.connect(g);
+    const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(); s.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 2.5;
+    s.connect(bp).connect(g0(0.5)).connect(g);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.018); g.gain.setValueAtTime(v, t + d - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    g.connect(out); g.connect(g0(0.35)).connect(wet);
+    for (const n of [o, o2, lfo]) { n.start(t); n.stop(t + d + 0.05); }
+    s.start(t, Math.random() * 3); s.stop(t + d + 0.05);
   }
   return {
     onBeat,
+    whistle(kind) {
+      if (!init()) return;
+      const t = ctx.currentTime + 0.03;
+      ({ kick: [[0, 0.34]], start: [[0, 0.2], [0.3, 0.8]], end: [[0, 0.42], [0.6, 0.42], [1.2, 1.1]] }[kind] || [[0, 0.3]]).forEach(([a, d]) => blast(t + a, d));
+    },
     set(m) {
       if (m === mood || !init()) return;
       const prev = mood; mood = m;
       const t = ctx.currentTime;
       singing = false; hushed = false;
-      if (m === 'menu') { level(0.1, 0.05, 1); drumsTarget = 0; }
-      else if (m === 'between') { level(0.32, 0.12); drumsTarget = 1; singing = true; if (prev !== 'between') { pattern = Math.random() < 0.5 ? 0 : 1; bpm = rand(112, 126); } }
-      else if (m === 'tense') { level(0.1, 0.05, 0.4); drumsTarget = 0; hushed = true; } // the crowd holds its breath
-      else if (m === 'their') { level(0.34, 0.14, 0.3); drumsTarget = 0.85; pattern = 1; whistles(t); }
+      if (m === 'menu') { level(0.3, 0.12, 1); drumsTarget = 0; }
+      else if (m === 'between') {
+        level(0.5, 0.2); drumsTarget = 1; singing = true;
+        if (prev !== 'between') { pattern = Math.random() < 0.5 ? 0 : 1; bpm = rand(108, 124); key = [0, -2, 2, -3][(Math.random() * 4) | 0]; }
+      } else if (m === 'tense') { level(0.24, 0.12, 0.4); drumsTarget = 0; hushed = true; } // the crowd holds its breath
+      else if (m === 'their') { level(0.55, 0.22, 0.3); drumsTarget = 0.75; pattern = 0; whistles(t); }
       else if (m === 'celebrate') {
-        level(0.9, 0.35, 0.05); setTimeout(() => mood === 'celebrate' && level(0.4, 0.15, 1.6), 900);
-        voices(t, 2.2, [[0, 52], [0.1, 57, true], [1.8, 50, true]], AH, 0.3, 3); // the yell
-        drumsTarget = 1; pattern = 2; bpm = 132; singing = true; chantEnd = t + 1.2;
+        level(1.1, 0.5, 0.05); setTimeout(() => mood === 'celebrate' && level(0.7, 0.28, 1.6), 1100);
+        voices(t, 2.4, [[0, 52], [0.1, 57, true], [2.0, 50, true]], AH, 0.32, 3); // the yell
+        airHorn(t + 0.2); brassTune(t + 0.95, FANFARE, 1.25);
+        drumsTarget = 1; pattern = 2; bpm = 128; singing = true;
       } else if (m === 'sad') {
-        level(0.22, 0.1, 0.3); drumsTarget = 0;
-        voices(t, 1.6, [[0, 55], [1.4, 47, true]], OH, 0.16, 3); // the groan
+        level(0.32, 0.15, 0.3); drumsTarget = 0;
+        voices(t, 1.6, [[0, 55], [1.4, 47, true]], OH, 0.15, 3); // the groan
       }
     },
-    pause(p) { stopped = p; if (out) out.gain.setTargetAtTime(p ? 0 : 0.9, ctx.currentTime, 0.05); },
+    pause(p) { stopped = p; if (out) out.gain.setTargetAtTime(p ? 0 : 0.95, ctx.currentTime, 0.05); },
     get mood() { return mood; }, get hushed() { return hushed; },
   };
 })();
@@ -1318,12 +1701,12 @@ requestAnimationFrame((t) => {
 });
 
 window.__sk = {
-  get S() { return S; }, get clock() { return clock; }, get stats() { return stats; }, camera, gfx, kicker, keeper, ball, crowd, daily, crowdUni, Fans,
+  get S() { return S; }, get clock() { return clock; }, get stats() { return stats; }, camera, gfx, kicker, keeper, referee, assistant, ball, crowd, daily, crowdUni, Fans,
   get state() { return S.screen + '/' + S.phase; },
   startCup, startMatch() { if (!S.opps.length) startCup(); startMatchCardless(); }, showMenu, nextKick, setTeam(i) { S.team = TEAMS[i]; },
   hold(v) { hold = v; }, autopilot(on) { auto = on; },
   step(dt, cam) { update(dt); poseKicker(pt); poseKeeper(pt); poseBall(pt); poseOfficials(pt); updateMarks(); updateCamera(dt); cam?.(camera); gfx.render(0); },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) { update(step); poseKicker(pt); poseKeeper(pt); poseBall(pt); } },
   shoot(u, v, power = 0.7) { if (S.phase !== 'aim') return false; S.aim.u = u; S.aim.v = v; startCharge(); S.chargeT0 = clock - power * (1.25 - 0.3 * k()) / 2; releaseShot(); return true; },
-  dive: diveTo, replay: startReplay, endReplay,
+  dive: diveTo, replay: startReplay, endReplay, pose(m, o) { setPose(m, grounded(P(o))); },
 };
