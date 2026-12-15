@@ -44,7 +44,7 @@
   <header>
     <div>
       <h1 class="title" style="font-size:clamp(40px,8vw,72px)">Arena</h1>
-      <p class="sub" style="margin:0">Four fast 3D games. Beat AI rivals and the clock. Keyboard or touch.</p>
+      <p class="sub" style="margin:0">Five 3D games. Beat AI rivals and the clock. Keyboard or touch.</p>
     </div>
     <a class="back" href="/#private">← birrprotech</a>
   </header>
@@ -69,6 +69,11 @@
       <div class="meta"><h2>Vortex Pilot</h2><p>Race through a twisting hyper-tube. Dodge walls and spinners, grab boost rings, and slipstream past rivals.</p>
         <div class="tags"><span>Racing</span><span>3 courses</span><span class="rec" data-k="tr"></span></div></div>
     </a>
+    <a class="g" href="kick/">
+      <div class="art"><img src="img/kick.jpg" alt="Spot Kick Cup screenshot" loading="lazy"></div>
+      <div class="meta"><h2>Spot Kick Cup</h2><p>Penalty shootout tournament under the floodlights. Pick a country, score, dive to save, and watch your best moments in slow-motion replay.</p>
+        <div class="tags"><span>Football</span><span>4 rounds</span><span class="rec" data-k="sk"></span></div></div>
+    </a>
   </div>
   <footer>Progress and records are saved in this browser.</footer>
 </div>
@@ -82,6 +87,8 @@
   set('mt', mt ? `⭐ ${mt} / 18` : '');
   set('nd', nd ? `🏆 ${nd} win${nd > 1 ? 's' : ''}` : '');
   set('tr', tr ? `🏆 ${tr} win${tr > 1 ? 's' : ''}` : '');
+  const sk = get('sk-stats');
+  set('sk', sk && sk.cups ? `🏆 ${sk.cups} cup${sk.cups > 1 ? 's' : ''}` : '');
   set('oc', oc && oc.won ? `🏆 ${oc.won} match${oc.won > 1 ? 'es' : ''}` : '');
 </script>
 </body>
