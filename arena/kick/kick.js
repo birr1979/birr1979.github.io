@@ -938,7 +938,8 @@ requestAnimationFrame((t) => {
 
 window.__sk = {
   get S() { return S; }, get clock() { return clock; }, get stats() { return stats; }, camera, gfx, kicker, keeper, ball, crowd, daily,
-  startCup, startMatch: startMatchCardless, showMenu, nextKick, setTeam(i) { S.team = TEAMS[i]; },
+  get state() { return S.screen + '/' + S.phase; },
+  startCup, startMatch() { if (!S.opps.length) startCup(); startMatchCardless(); }, showMenu, nextKick, setTeam(i) { S.team = TEAMS[i]; },
   hold(v) { hold = v; }, autopilot(on) { auto = on; },
   step(dt, cam) { update(dt); poseKicker(pt); poseKeeper(pt); poseBall(pt); updateMarks(); updateCamera(dt); cam?.(camera); gfx.render(0); },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) { update(step); poseKicker(pt); poseKeeper(pt); poseBall(pt); } },
