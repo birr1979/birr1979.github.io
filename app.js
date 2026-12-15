@@ -3,7 +3,7 @@
 
 // The contact form sends through Web3Forms, which emails each message to the owner's inbox
 // (the address lives in the Web3Forms account, never on this site). The access key is public by design.
-// If Web3Forms fails, the message goes to the Google Form below instead, so nothing is lost.
+// Every message also goes to the Google Form below (a spreadsheet record), so nothing is lost if either fails.
 const WEB3FORMS_KEY = 'f0edf197-7771-4ab3-8d58-29500d6cf2c6';
 // Visitor messages go to this Google Form (Name, Email, Address, Phone number, Comments).
 // The form must accept responses WITHOUT sign-in: in the form's Settings → Responses,
@@ -78,8 +78,9 @@ form.addEventListener('submit', async (e) => {
       });
       sent = (await r.json()).success === true;
     } catch { /* fall back below */ }
-    // Backup: Google Forms does not allow reading the reply cross-site, so a finished request counts as sent.
-    if (!sent) await fetch(GOOGLE_FORM.action, { method: 'POST', mode: 'no-cors', body: data });
+    // Record in the Google spreadsheet too. Google Forms does not allow reading the reply cross-site,
+    // so a finished request counts as sent; if Web3Forms failed, this one must go through.
+    try { await fetch(GOOGLE_FORM.action, { method: 'POST', mode: 'no-cors', body: data }); } catch (err) { if (!sent) throw err; }
     form.reset();
     note.className = 'small ok';
     note.textContent = '✅ Thank you! Your message was sent. We usually reply within one business day.';
