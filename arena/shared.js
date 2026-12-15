@@ -227,6 +227,7 @@ export const Sound = (() => {
   return {
     ensure, tone, noise, engineOn, setEngine, engineOff, startMusic, stopMusic,
     get muted() { return muted; }, setMuted,
+    get ctx() { return ctx; }, get bus() { return fx; },   // for games that build their own sound graphs
     volumes() { if (ctx) { musicGain.gain.setTargetAtTime(0.4 * settings.music, ctx.currentTime, 0.03); fx.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.03); } },
     crowd: (v = 1) => { noise(1.6, 0.16 * v, 1100, 0.6, 0, 'bandpass'); noise(1.1, 0.1 * v, 2100, 0.8, 0.12, 'bandpass'); },
     beep: (hi) => tone(hi ? 880 : 440, hi ? 0.5 : 0.22, 'square', 0.16),

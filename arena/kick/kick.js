@@ -136,20 +136,48 @@ function bulgeNet(b) { // push the back net out around the ball when it is behin
 }
 
 /* stadium: stands with a crowd, LED boards, floodlights */
-const crowdUni = { uTime: { value: 0 }, uCheer: { value: 0 } };
-function bobMat(mat) {
+const crowdUni = { uTime: { value: 0 }, uBeat: { value: 0 }, uCheerA: { value: 0 }, uCheerB: { value: 0 }, uSadA: { value: 0 }, uSadB: { value: 0 }, uDance: { value: 0 } };
+// Fans move in the vertex shader. aSide: 0 = your fans, 1 = theirs, -1 = neutral. They jump, sway and dance when
+// their team does well, and put their hands to their heads when it goes wrong.
+function bobMat(mat, arms = false) {
+  mat.customProgramCacheKey = () => 'fans' + arms;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdUni);
-    sh.vertexShader = 'uniform float uTime; uniform float uCheer;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'uniform float uTime, uBeat, uCheerA, uCheerB, uSadA, uSadB, uDance;\nattribute float aSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float ph = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
-      transformed.y += 0.03 * sin(uTime * 2.0 + ph * 30.0) + uCheer * step(0.25, ph) * abs(sin(uTime * (6.0 + ph * 5.0) + ph * 20.0)) * 0.32;`);
+      float isA = 1.0 - step(0.5, abs(aSide)), isB = step(0.5, aSide), neutral = step(aSide, -0.5);
+      float cheer = isA * uCheerA + isB * uCheerB + neutral * 0.5 * max(uCheerA, uCheerB);
+      float sad = isA * uSadA + isB * uSadB;
+      float on = step(0.18, ph), dancer = step(0.35, fract(ph * 3.0));
+      float dance = uDance * dancer * (1.0 - sad);
+      ${arms ? `
+      float sx = sign(position.x);
+      float up = clamp(cheer * on + 0.7 * dance * step(0.55, ph) + sad, 0.0, 1.0);
+      float ang = mix(0.12, mix(2.85, 2.45, clamp(sad - cheer, 0.0, 1.0)), up) + cheer * on * 0.3 * sin(uTime * 10.0 + ph * 12.0) + dance * 0.35 * sin(uTime * 5.0 + ph * 9.0);
+      vec2 q = transformed.xy - vec2(sx * 0.215, 0.55);
+      q *= mix(1.0, 0.62, clamp(sad - cheer, 0.0, 1.0));      // elbows bent: hands to the head
+      float c = cos(ang * sx), s = sin(ang * sx);
+      transformed.xy = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + vec2(sx * 0.215, 0.55);` : ''}
+      transformed.y += 0.03 * sin(uTime * 2.0 + ph * 30.0)
+        + cheer * on * abs(sin(uTime * (6.0 + ph * 5.0) + ph * 20.0)) * 0.34
+        + dance * abs(sin(uTime * 4.2 + ph * 6.0)) * 0.1
+        + uBeat * step(0.4, fract(ph * 7.0)) * 0.11 * (1.0 - sad)
+        - sad * 0.07;
+      transformed.x += (dance + cheer * 0.4) * sin(uTime * (3.0 + ph) + ph * 30.0) * 0.13;
+      transformed.z += sad * 0.06 * step(0.3, ph);`);
   };
   return mat;
 }
 const crowd = (() => {
   const body = new THREE.CylinderGeometry(0.17, 0.21, 0.62, 6, 1, true).translate(0, 0.31, 0);
   const head = new THREE.IcosahedronGeometry(0.125, 0).translate(0, 0.76, 0);
-  const bodyMat = bobMat(new THREE.MeshLambertMaterial({ color: 0xa8a8a8 })), headMat = bobMat(new THREE.MeshLambertMaterial({ color: 0xb0b0b0 }));
+  const armGeo = (() => { // two arms hanging from the shoulders, as one piece
+    const a = new THREE.BoxGeometry(0.075, 0.48, 0.075).translate(0.215, 0.31, 0), b = a.clone().translate(-0.43, 0, 0), g = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal']) { const x = a.attributes[k].array, y = b.attributes[k].array, m = new Float32Array(x.length + y.length); m.set(x); m.set(y, x.length); g.setAttribute(k, new THREE.BufferAttribute(m, 3)); }
+    const ia = a.index.array, n = a.attributes.position.count; g.setIndex([...ia, ...Array.from(ia, (i) => i + n)]);
+    return g;
+  })();
+  const bodyMat = bobMat(new THREE.MeshLambertMaterial({ color: 0xa8a8a8 })), headMat = bobMat(new THREE.MeshLambertMaterial({ color: 0xb0b0b0 })), armMat = bobMat(new THREE.MeshLambertMaterial({ color: 0x9a9a9a }), true);
   const stands = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), c = new THREE.Color();
   const stand = (cx, cz, width, rotY, rows) => {
@@ -164,13 +192,15 @@ const crowd = (() => {
     const back = new THREE.Mesh(new THREE.BoxGeometry(width, rows * 0.55 + 6, 0.5), concrete); back.position.set(0, (rows * 0.55 + 6) / 2, -rows * 0.95 - 0.4); grp.add(back);
     grp.updateMatrixWorld(true); grp.getWorldQuaternion(q);
     for (let i = spots.length - 1; i > 0; i--) { const k = (Math.random() * (i + 1)) | 0; [spots[i], spots[k]] = [spots[k], spots[i]]; } // shuffled, so a lower count thins evenly
-    const bodies = new THREE.InstancedMesh(body, bodyMat, spots.length), heads = new THREE.InstancedMesh(head, headMat, spots.length);
+    const side = new THREE.InstancedBufferAttribute(new Float32Array(spots.length).fill(-1), 1);
+    const geo = (g) => { const c2 = g.clone(); c2.setAttribute('aSide', side); return c2; };
+    const bodies = new THREE.InstancedMesh(geo(body), bodyMat, spots.length), heads = new THREE.InstancedMesh(geo(head), headMat, spots.length), arms = new THREE.InstancedMesh(geo(armGeo), armMat, spots.length);
     spots.forEach((sp, i) => {
-      m.compose(sp.clone().applyMatrix4(grp.matrixWorld), q, sc.setScalar(rand(0.9, 1.08))); bodies.setMatrixAt(i, m); heads.setMatrixAt(i, m);
+      m.compose(sp.clone().applyMatrix4(grp.matrixWorld), q, sc.setScalar(rand(0.9, 1.08))); bodies.setMatrixAt(i, m); heads.setMatrixAt(i, m); arms.setMatrixAt(i, m); arms.setColorAt(i, c.set('#888'));
       heads.setColorAt(i, c.set(SKIN[(Math.random() * SKIN.length) | 0])); bodies.setColorAt(i, c.set('#888'));
     });
-    for (const im of [bodies, heads]) { im.computeBoundingSphere(); im.boundingSphere.radius += 1; scene.add(im); }
-    stands.push({ spots, bodies, heads });
+    for (const im of [bodies, heads, arms]) { im.computeBoundingSphere(); im.boundingSphere.radius += 1.5; scene.add(im); }
+    stands.push({ spots, bodies, heads, arms, side });
   };
   stand(0, -8, 74, 0, 20);           // behind the goal
   stand(0, 70, 74, Math.PI, 16);     // far end
@@ -182,13 +212,54 @@ const crowd = (() => {
       for (const st of stands) {
         st.spots.forEach((sp, i) => {
           const r = Math.random();
-          st.bodies.setColorAt(i, c.set(r < 0.15 ? ['#ddd', '#333', '#6a6f7a', '#b02020'][(Math.random() * 4) | 0] : (sp.x < 0 ? (r < 0.6 ? a.c1 : a.c2) : (r < 0.6 ? b.c1 : b.c2))));
+          c.set(r < 0.15 ? ['#ddd', '#333', '#6a6f7a', '#b02020'][(Math.random() * 4) | 0] : (sp.x < 0 ? (r < 0.6 ? a.c1 : a.c2) : (r < 0.6 ? b.c1 : b.c2)));
+          st.bodies.setColorAt(i, c); st.arms.setColorAt(i, c.multiplyScalar(0.92));
+          st.side.array[i] = r < 0.15 ? -1 : sp.x < 0 ? 0 : 1;
         });
-        st.bodies.instanceColor.needsUpdate = true;
+        st.bodies.instanceColor.needsUpdate = true; st.arms.instanceColor.needsUpdate = true; st.side.needsUpdate = true;
       }
     },
-    setCount(f) { for (const st of stands) st.bodies.count = st.heads.count = Math.floor(st.spots.length * f); },
+    setCount(f) { for (const st of stands) st.bodies.count = st.heads.count = st.arms.count = Math.floor(st.spots.length * f); },
   };
+})();
+/* flags and banners in the stands, in the two teams' colours */
+const tifo = (() => {
+  const texA = canvasTex(64, 64, () => {}), texB = canvasTex(64, 64, () => {});
+  const banA = canvasTex(1024, 160, () => {}), banB = canvasTex(1024, 160, () => {});
+  const wave = (mat) => {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = crowdUni.uTime;
+      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float fp = modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.21;
+        transformed.z += sin(position.x * 4.0 - uTime * 6.0 + fp) * 0.13 * (position.x / 1.5);
+        transformed.y += sin(position.x * 3.0 - uTime * 4.0 + fp) * 0.04 * (position.x / 1.5);`);
+    };
+    return mat;
+  };
+  const flagMatA = wave(new THREE.MeshLambertMaterial({ map: texA, side: THREE.DoubleSide, color: 0xcfcfcf }));
+  const flagMatB = wave(new THREE.MeshLambertMaterial({ map: texB, side: THREE.DoubleSide, color: 0xcfcfcf }));
+  const flagGeo = new THREE.PlaneGeometry(1.5, 1.0, 12, 6).translate(0.75, 0, 0), poleGeo = new THREE.CylinderGeometry(0.025, 0.025, 2.2, 5), poleMat = std(0x777777, 0.6);
+  const flag = (x, y, z, ry, teamB) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g);
+    const pole = new THREE.Mesh(poleGeo, poleMat); pole.position.y = 1.1; g.add(pole);
+    const f = new THREE.Mesh(flagGeo, teamB ? flagMatB : flagMatA); f.position.y = 1.7; g.add(f);
+  };
+  for (let i = 0; i < 12; i++) { const x = rand(-33, 33), r = (rand(1, 17)) | 0; flag(x, 0.88 + r * 0.55, -8 - r * 0.95 + 0.1, 0, x > 0); }
+  for (let i = 0; i < 4; i++) { const r = (rand(1, 15)) | 0, lx = rand(6, 30); flag(-40 - r * 0.95 + 0.1, 0.88 + r * 0.55, 31 - lx, Math.PI / 2, false); }
+  for (let i = 0; i < 4; i++) { const r = (rand(1, 15)) | 0, lx = rand(-30, -6); flag(40 + r * 0.95 - 0.1, 0.88 + r * 0.55, 31 + lx, -Math.PI / 2, true); }
+  for (const [x, tex] of [[-13, banA], [13, banB]]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.56), new THREE.MeshLambertMaterial({ map: tex, color: 0xcfcfcf }));
+    b.position.set(x, 1.62, -7.44); scene.add(b);
+  }
+  const paintFlag = (tex, t) => { const g = tex.image.getContext('2d'); g.fillStyle = t.c1; g.fillRect(0, 0, 64, 64); g.fillStyle = t.c2; g.fillRect(0, 21, 64, 22); tex.needsUpdate = true; };
+  const paintBanner = (tex, t) => {
+    const g = tex.image.getContext('2d'), W = 1024, H = 160;
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? t.c2 : t.c1; g.fillRect((i * W) / 8, 0, W / 8 + 1, H); }
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 26, W, H - 52);
+    g.font = '900 92px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+    g.fillText(t.name.toUpperCase(), W / 2, H / 2 + 4, W - 80); tex.needsUpdate = true;
+  };
+  return { paint(a, b) { paintFlag(texA, a); paintFlag(texB, b); paintBanner(banA, a); paintBanner(banB, b); } };
 })();
 const ledTex = canvasTex(1024, 64, (g, w, h) => {
   const items = [['SPOT KICK CUP', '#43f08a'], ['⚽ PENALTY NIGHT', '#ffd23d'], ['NEVER GIVE UP', '#7fd4ff'], ['SPOT KICK CUP', '#ff6ad5']];
@@ -234,66 +305,141 @@ zone.computeLineDistances(); zone.position.set(0, GH / 2, 0.08); scene.add(zone)
 const diveMark = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 32), glow(0x43f08a, 0.9)); diveMark.position.z = 0.09; scene.add(diveMark);
 
 /* ---------------- 3D people ---------------- */
-// A jointed figure about 1.85 m tall, facing +z. Joints are groups; the meshes hang off them.
-function makePerson(keeper) {
-  const mat = { shirt: std('#fff', 0.75), shorts: std('#fff', 0.7), socks: std('#fff', 0.8), skin: std('#d9a37f', 0.55), hair: std('#222', 0.95), boot: std('#141414', 0.35, 0.2), glove: std('#fff', 0.6), eye: std('#120c0a', 0.3) };
+// A jointed figure about 1.85 m tall, facing +z. Joints are groups; smooth lathe-turned body parts hang off them.
+const NAMES = ['SILVA', 'MARTIN', 'KIM', 'OKAFOR', 'TESFAYE', 'MÜLLER', 'ROSSI', 'GARCÍA', 'SATO', 'SMITH', 'HADDAD', 'LOPEZ', 'DIAZ', 'ABEBE', 'SANTOS', 'NOVAK',
+  'MENSAH', 'COSTA', 'PARK', 'BAKER', 'FERREIRA', 'DUBOIS', 'JANSEN', 'MORENO', 'ALVES', 'GIRMA', 'KONÉ', 'IBRAHIM', 'TANAKA', 'REYES'];
+const BOOTS = [['#111111', '#e8e8e8'], ['#f2f2f2', '#222222'], ['#ff3d6e', '#ffffff'], ['#2ef0ff', '#111111'], ['#ffd400', '#111111'], ['#ff7a00', '#111111'], ['#7cff4f', '#111111']];
+const pick = (a) => a[(Math.random() * a.length) | 0];
+const randLook = (tall = 1) => ({
+  skin: pick(SKIN), hair: pick(HAIR), style: (Math.random() * 6) | 0, beard: Math.random() < 0.35, boot: pick(BOOTS), name: pick(NAMES), scale: rand(0.96, 1.04) * tall,
+});
+const V2 = (r, y) => new THREE.Vector2(Math.max(0.0005, r), y);
+// Turn a profile [[radius, y], ...] (listed bottom to top) into a smooth solid.
+const lathe = (pts, n = 14) => new THREE.LatheGeometry(pts.map(([r, y]) => V2(r, y)), n);
+function makePerson(keeper, role = 'player') {
+  const mat = {
+    shirt: std('#fff', 0.72), shorts: std('#fff', 0.66), socks: std('#fff', 0.8), band: std('#fff', 0.8), skin: std('#d9a37f', 0.52),
+    hair: std('#222', 0.95), boot: std('#141414', 0.35, 0.15), sole: std('#eee', 0.5), glove: std('#fff', 0.6), cuff: std('#fff', 0.6),
+    eye: std('#f4f1ea', 0.25), iris: std('#2a1a10', 0.2), lip: std('#9a5a48', 0.5),
+  };
+  const kitTex = canvasTex(512, 256, () => {}); mat.shirt.map = kitTex; mat.shirt.color.set(0xd6d6d6); // floodlit whites would glow
   const G = () => new THREE.Group();
   const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
-  const seg = (r0, r1, len, n = 12) => new THREE.CylinderGeometry(r0, r1, len, n).translate(0, -len / 2, 0);
   const root = G(), hips = G(); root.add(hips);
-  add(hips, new THREE.CylinderGeometry(0.16, 0.17, 0.22, 14).scale(1, 1, 0.72), mat.shorts, 0, -0.03, 0);
+  // pelvis in shorts
+  add(hips, lathe([[0.12, -0.16], [0.158, -0.11], [0.172, -0.03], [0.17, 0.04], [0.158, 0.1]], 18).scale(1, 1, 0.74), mat.shorts);
   const spine = G(); spine.position.y = 0.06; hips.add(spine);
-  add(spine, new THREE.CylinderGeometry(0.205, 0.155, 0.5, 16).translate(0, 0.25, 0).scale(1, 1, 0.6), mat.shirt);
-  add(spine, new THREE.SphereGeometry(0.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.32, 0.6), mat.shirt, 0, 0.5, 0);
-  const numTex = canvasTex(128, 128, () => {}), num = add(spine, new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshStandardMaterial({ map: numTex, transparent: true, roughness: 0.8 }), 0, 0.3, -0.118);
-  num.rotation.y = Math.PI;
+  // torso: waist, ribs, chest, shoulders; even steps so the kit texture maps evenly
+  const torso = [0.146, 0.148, 0.153, 0.163, 0.177, 0.19, 0.2, 0.203, 0.186, 0.13, 0.062].map((r, i) => [r, i * 0.053]);
+  const tg = lathe(torso, 24); tg.scale(1, 1, 0.62);
+  { const p = tg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i); if (z > 0) p.setZ(i, z * (1 + 0.16 * Math.max(0, 1 - Math.abs(y - 0.36) / 0.16))); } tg.computeVertexNormals(); } // chest
+  add(spine, tg, mat.shirt);
   const neck = G(); neck.position.y = 0.5; spine.add(neck);
-  add(neck, new THREE.CylinderGeometry(0.048, 0.055, 0.1, 10).translate(0, 0.05, 0), mat.skin);
+  add(neck, lathe([[0.06, -0.02], [0.05, 0.04], [0.047, 0.1], [0.04, 0.13]], 12), mat.skin);
+  add(neck, new THREE.TorusGeometry(0.058, 0.012, 6, 18).rotateX(Math.PI / 2).scale(1, 1, 0.8), mat.band, 0, 0.0, 0); // collar
   const head = G(); head.position.y = 0.08; neck.add(head);
-  add(head, new THREE.SphereGeometry(0.108, 24, 16).scale(0.9, 1.1, 1), mat.skin, 0, 0.12, 0);
-  const hair = add(head, new THREE.SphereGeometry(0.115, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.92, 1.05, 1.04), mat.hair, 0, 0.14, -0.012);
-  hair.rotation.x = -0.32;
-  add(head, new THREE.SphereGeometry(0.02, 8, 6).scale(0.8, 1, 1.2), mat.skin, 0, 0.11, 0.1);
-  for (const sx of [-1, 1]) { add(head, new THREE.SphereGeometry(0.014, 8, 6), mat.eye, sx * 0.037, 0.14, 0.092); add(head, new THREE.SphereGeometry(0.024, 8, 6).scale(0.5, 1, 0.8), mat.skin, sx * 0.098, 0.125, 0); }
+  add(head, new THREE.SphereGeometry(0.104, 24, 18).scale(0.87, 1.05, 0.98), mat.skin, 0, 0.135, -0.004);           // skull
+  add(head, new THREE.SphereGeometry(0.08, 18, 12).scale(0.92, 0.82, 0.98), mat.skin, 0, 0.07, 0.018);               // jaw
+  add(head, new THREE.SphereGeometry(0.014, 10, 8).scale(0.8, 1.45, 1.0), mat.skin, 0, 0.113, 0.1); // nose
+  add(head, new THREE.BoxGeometry(0.032, 0.008, 0.01), mat.lip, 0, 0.074, 0.093);
+  for (const sx of [-1, 1]) {
+    add(head, new THREE.SphereGeometry(0.0125, 10, 8).scale(1.25, 0.8, 0.6), mat.eye, sx * 0.034, 0.136, 0.085);
+    add(head, new THREE.SphereGeometry(0.0065, 8, 6), mat.iris, sx * 0.034, 0.136, 0.0915);
+    const brow = add(head, new THREE.BoxGeometry(0.036, 0.008, 0.012), mat.hair, sx * 0.036, 0.158, 0.092); brow.rotation.z = -sx * 0.12;
+    add(head, new THREE.SphereGeometry(0.024, 8, 6).scale(0.45, 1, 0.75), mat.skin, sx * 0.091, 0.12, -0.004);       // ears
+  }
+  // hair styles (one shows at a time) and a beard
+  const cap = (r, th) => new THREE.SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, Math.PI * th);
+  const hairs = [];
+  const style = (...meshes) => { hairs.push(meshes); return meshes; };
+  { const m = add(head, cap(0.11, 0.5).scale(0.9, 1.0, 1.02), mat.hair, 0, 0.142, -0.012); m.rotation.x = -0.32; style(m); }                 // short
+  { const m = add(head, cap(0.106, 0.46).scale(0.89, 0.98, 1.0), mat.hair, 0, 0.14, -0.008); m.rotation.x = -0.3; style(m); }                // buzz cut
+  { const g = new THREE.SphereGeometry(0.125, 28, 18); const p = g.attributes.position;                                                       // curls
+    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), n = 1 + 0.07 * Math.sin(v.x * 140) * Math.sin(v.y * 130) * Math.sin(v.z * 150); p.setXYZ(i, v.x * n, v.y * n, v.z * n); }
+    g.computeVertexNormals(); const m = add(head, g.scale(0.9, 0.78, 0.95), mat.hair, 0, 0.175, -0.02); style(m); }
+  { const a = add(head, cap(0.11, 0.5).scale(0.9, 1.0, 1.02), mat.hair, 0, 0.142, -0.012); a.rotation.x = -0.32;                              // tied back
+    const b = add(head, new THREE.SphereGeometry(0.045, 12, 10), mat.hair, 0, 0.2, -0.1); style(a, b); }
+  { const a = add(head, cap(0.106, 0.46).scale(0.89, 0.98, 1.0), mat.hair, 0, 0.14, -0.008); a.rotation.x = -0.3;                            // mohawk
+    const b = add(head, new THREE.BoxGeometry(0.03, 0.04, 0.17), mat.hair, 0, 0.245, -0.01); b.rotation.x = 0.15; style(a, b); }
+  style();                                                                                                                                    // shaved
+  const beard = add(head, new THREE.SphereGeometry(0.084, 18, 10, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.5).scale(0.94, 0.86, 1.0), mat.hair, 0, 0.078, 0.02);
+  const shirtMat = mat.sleeve = std('#fff', 0.72);
   const arm = (sx) => {
-    const sh = G(); sh.position.set(sx * 0.215, 0.44, 0); spine.add(sh);
-    add(sh, new THREE.SphereGeometry(0.068, 12, 8), mat.shirt);
-    add(sh, seg(0.05, 0.043, 0.29), keeper ? mat.shirt : mat.skin);
-    add(sh, seg(0.064, 0.058, 0.14), mat.shirt);
-    const el = G(); el.position.y = -0.29; sh.add(el);
-    add(el, seg(0.042, 0.033, 0.26), keeper ? mat.shirt : mat.skin);
-    add(el, new THREE.SphereGeometry(keeper ? 0.058 : 0.042, 10, 8).scale(0.75, 1.25, 0.5), keeper ? mat.glove : mat.skin, 0, -0.3, 0);
+    const sh = G(); sh.position.set(sx * 0.212, 0.44, 0); spine.add(sh);
+    add(sh, new THREE.SphereGeometry(0.07, 14, 10).scale(1, 0.95, 0.9), shirtMat);                                             // shoulder
+    add(sh, lathe([[0.037, -0.3], [0.042, -0.26], [0.05, -0.17], [0.055, -0.08], [0.058, 0.0]], 12), keeper ? shirtMat : mat.skin); // upper arm
+    add(sh, lathe([[0.063, -0.16], [0.066, -0.1], [0.068, -0.02], [0.06, 0.04]], 14), shirtMat);           // sleeve
+    if (!keeper) add(sh, new THREE.CylinderGeometry(0.064, 0.064, 0.016, 14, 1, true), mat.band, 0, -0.157, 0);                  // cuff stripe
+    const el = G(); el.position.y = -0.29; el.rotation.order = 'YXZ'; sh.add(el);
+    add(el, lathe([[0.027, -0.26], [0.03, -0.22], [0.038, -0.12], [0.041, -0.05], [0.037, 0.02]], 12), keeper ? shirtMat : mat.skin); // forearm
+    if (keeper) {
+      add(el, new THREE.CylinderGeometry(0.045, 0.042, 0.06, 12), mat.cuff, 0, -0.25, 0);
+      add(el, new THREE.SphereGeometry(0.062, 12, 10).scale(0.82, 1.35, 0.5), mat.glove, 0, -0.33, 0.005);
+      add(el, new THREE.CapsuleGeometry(0.022, 0.05, 4, 8), mat.glove, sx * -0.045, -0.3, 0.02).rotation.z = sx * 0.6;
+    } else {
+      add(el, new THREE.SphereGeometry(0.044, 10, 8).scale(0.62, 1.15, 0.38), mat.skin, 0, -0.3, 0.004);                       // hand
+      add(el, new THREE.CapsuleGeometry(0.012, 0.035, 4, 6), mat.skin, sx * -0.026, -0.285, 0.012).rotation.z = sx * 0.55;      // thumb
+    }
     return [sh, el];
   };
   const leg = (sx) => {
     const hp = G(); hp.position.set(sx * 0.095, -0.05, 0); hips.add(hp);
-    add(hp, seg(0.084, 0.06, 0.44), mat.skin);
-    add(hp, seg(0.097, 0.09, 0.2), mat.shorts);
+    add(hp, lathe([[0.05, -0.45], [0.058, -0.4], [0.073, -0.3], [0.085, -0.16], [0.09, -0.05], [0.085, 0.03]], 14), mat.skin);   // thigh
+    add(hp, lathe([[0.104, -0.22], [0.1, -0.15], [0.096, -0.05], [0.09, 0.04]], 16), mat.shorts);                                 // short leg
     const kn = G(); kn.position.y = -0.44; hp.add(kn);
-    add(kn, new THREE.SphereGeometry(0.06, 10, 8), mat.skin);
-    add(kn, seg(0.064, 0.042, 0.42), mat.socks);
+    add(kn, new THREE.SphereGeometry(0.056, 12, 10), mat.skin);
+    const calf = lathe([[0.034, -0.42], [0.036, -0.36], [0.047, -0.24], [0.06, -0.11], [0.057, -0.04], [0.05, 0.02]], 14); calf.scale(1, 1, 1.08);
+    add(kn, calf, mat.skin);
+    const sock = lathe([[0.038, -0.43], [0.04, -0.36], [0.051, -0.24], [0.064, -0.11], [0.062, -0.07]], 14); sock.scale(1, 1, 1.08);
+    add(kn, sock, mat.socks);
+    add(kn, new THREE.CylinderGeometry(0.064, 0.065, 0.025, 14, 1, true).scale(1, 1, 1.08), mat.band, 0, -0.085, 0);              // sock band
     const an = G(); an.position.y = -0.42; kn.add(an);
-    add(an, new THREE.SphereGeometry(0.055, 12, 8).scale(0.85, 0.62, 2.0), mat.boot, 0, -0.03, 0.045);
+    add(an, new THREE.SphereGeometry(0.05, 14, 10).scale(0.9, 0.62, 2.05), mat.boot, 0, -0.03, 0.045);                            // boot
+    add(an, new THREE.BoxGeometry(0.085, 0.016, 0.235), mat.sole, 0, -0.062, 0.045);
     return [hp, kn, an];
   };
   const [shL, elL] = arm(1), [shR, elR] = arm(-1), [hipL, kneeL, ankL] = leg(1), [hipR, kneeR, ankR] = leg(-1);
   shadowAll(root, true, false);
-  num.castShadow = false;
   scene.add(root);
   return {
     root, hips, spine, neck, head, shL, elL, shR, elR, hipL, kneeL, ankL, hipR, kneeR, ankR, mat,
-    dress(team, n, skin, hairC) {
-      const gk = keeper;
-      mat.shirt.color.set(gk ? team.gk : team.c1).multiplyScalar(0.84); mat.shorts.color.set(gk ? '#151a22' : team.c2).multiplyScalar(0.84); mat.socks.color.set(gk ? team.gk : team.c1).multiplyScalar(0.84); // floodlit whites would glow
-      mat.skin.color.set(skin); mat.hair.color.set(hairC); mat.glove.color.set(gk ? '#f4f4f4' : skin);
-      const g = numTex.image.getContext('2d'); g.clearRect(0, 0, 128, 128);
-      g.font = '900 96px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6;
-      g.strokeStyle = 'rgba(0,0,0,.35)'; g.fillStyle = gk ? '#111' : (team.c2.toLowerCase() === team.c1.toLowerCase() ? '#111' : team.c2);
-      g.strokeText(String(n), 64, 70); g.fillText(String(n), 64, 70); numTex.needsUpdate = true;
+    // kit colours, shirt number and name, and the player's own looks
+    dress(team, n, look = randLook()) {
+      const gk = keeper, c1 = gk ? team.gk : team.c1, c2 = gk ? '#151a22' : team.c2;
+      const trim = c2.toLowerCase() === c1.toLowerCase() ? '#111111' : c2;
+      mat.sleeve.color.set(c1).multiplyScalar(0.84);
+      mat.shorts.color.set(gk ? '#151a22' : team.c2).multiplyScalar(0.84); mat.socks.color.set(c1).multiplyScalar(0.84);
+      mat.band.color.set(gk ? '#111111' : trim).multiplyScalar(0.84); mat.cuff.color.set(team.c1).multiplyScalar(0.84);
+      mat.skin.color.set(look.skin); mat.hair.color.set(look.hair); mat.glove.color.set('#f4f4f4');
+      mat.lip.color.set(look.skin).multiplyScalar(0.72);
+      mat.boot.color.set(look.boot[0]).multiplyScalar(0.85); mat.sole.color.set(look.boot[1]).multiplyScalar(0.7);
+      hairs.forEach((ms, i) => ms.forEach((m) => { m.visible = i === look.style; }));
+      beard.visible = look.beard && role !== 'ref';
+      root.scale.setScalar(look.scale);
+      // the shirt: u runs round the body from the chest (0) past the left side (0.25) to the back (0.5)
+      const g = kitTex.image.getContext('2d'), W = 512, H = 256;
+      g.fillStyle = c1; g.fillRect(0, 0, W, H);
+      const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, 'rgba(255,255,255,.06)'); grd.addColorStop(1, 'rgba(0,0,0,.16)');
+      g.fillStyle = grd; g.fillRect(0, 0, W, H);
+      g.fillStyle = trim;
+      for (const u of [0.25, 0.75]) g.fillRect(u * W - 9, 40, 18, H);                // side panels
+      g.fillRect(0, 0, W, 10);                                                       // shoulder seam / collar edge
+      if (role !== 'ref') {
+        // badge on the left chest and a small number on the right chest
+        const bx = 0.075 * W, by = 72;
+        g.beginPath(); g.moveTo(bx - 13, by - 14); g.lineTo(bx + 13, by - 14); g.lineTo(bx + 13, by + 2); g.quadraticCurveTo(bx, by + 18, bx - 13, by + 2); g.closePath(); g.fill();
+        g.fillStyle = c1; g.font = '900 16px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('★', bx, by - 3);
+        g.fillStyle = trim; g.font = '900 30px system-ui'; g.fillText(String(n), (1 - 0.075) * W, 78);
+        // name and big number on the back
+        g.font = '900 30px system-ui'; g.fillText(look.name, 0.5 * W, 52, 150);
+        g.font = '900 104px system-ui'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.25)';
+        g.strokeText(String(n), 0.5 * W, 128); g.fillText(String(n), 0.5 * W, 128);
+      }
+      kitTex.needsUpdate = true;
     },
   };
 }
-const BASE = { y: 0, lean: 0.04, twist: 0, side: 0, hy: 0, hp: 0, laF: 0.05, laO: 0.12, laE: 0.2, raF: 0.05, raO: 0.12, raE: 0.2, llF: 0, llO: 0.03, llK: 0.05, rlF: 0, rlO: 0.03, rlK: 0.05, roll: 0 };
+const BASE = { y: 0, lean: 0.04, twist: 0, side: 0, hy: 0, hp: 0, laF: 0.05, laO: 0.12, laE: 0.2, laT: 0, raF: 0.05, raO: 0.12, raE: 0.2, raT: 0, llF: 0, llO: 0.03, llK: 0.05, rlF: 0, rlO: 0.03, rlK: 0.05, roll: 0 };
 const P = (o) => ({ ...BASE, ...o });
 function mix(a, b, t) { const o = {}; for (const k in BASE) o[k] = lerp(a[k], b[k], t); o.air = t < 0.5 ? a.air : b.air; return o; }
 const legH = (f, k) => 0.05 + 0.44 * Math.cos(f) + 0.42 * Math.cos(f - k) + 0.065;
@@ -303,16 +449,20 @@ function setPose(m, p) {
   m.hips.position.y = p.y; m.hips.rotation.set(0, 0, p.roll);
   m.spine.rotation.set(p.lean, p.twist, p.side);
   m.head.rotation.set(p.hp, p.hy, 0);
-  m.shL.rotation.set(-p.laF, 0, p.laO); m.elL.rotation.x = -p.laE;
-  m.shR.rotation.set(-p.raF, 0, -p.raO); m.elR.rotation.x = -p.raE;
+  m.shL.rotation.set(-p.laF, 0, p.laO); m.elL.rotation.set(-p.laE, p.laT, 0);
+  m.shR.rotation.set(-p.raF, 0, -p.raO); m.elR.rotation.set(-p.raE, -p.raT, 0);
   m.hipL.rotation.set(-p.llF, 0, p.llO); m.kneeL.rotation.x = p.llK; m.ankL.rotation.x = -0.25 * p.llK + 0.1;
   m.hipR.rotation.set(-p.rlF, 0, -p.rlO); m.kneeR.rotation.x = p.rlK; m.ankR.rotation.x = -0.25 * p.rlK + 0.1;
 }
-const stand = (t, ph = 0) => grounded(P({ lean: 0.03 + 0.01 * Math.sin(t * 1.7 + ph), laE: 0.25, raE: 0.25, laO: 0.14, raO: 0.14 }));
-const runPose = (ph, amt = 1) => {
+const breathe = (t) => 0.012 * Math.sin(t * 1.9);
+const stand = (t, ph = 0) => grounded(P({ lean: 0.03 + 0.01 * Math.sin(t * 1.7 + ph) + breathe(t), laE: 0.25, raE: 0.25, laO: 0.14, raO: 0.14 }));
+// waiting to shoot: hands on hips, deep breaths, weight shifting
+const hipsPose = (t) => grounded(P({ lean: 0.02 + breathe(t), side: 0.025 * Math.sin(t * 0.7), hp: -0.06, laO: 0.72, raO: 0.72, laE: 1.25, raE: 1.25, laT: -1.35, raT: -1.35, laF: -0.12, raF: -0.12,
+  llO: 0.06, rlO: 0.06, llF: 0.04 * Math.sin(t * 0.7), rlF: -0.04 * Math.sin(t * 0.7), rlK: 0.1 + 0.06 * Math.max(0, Math.sin(t * 0.7)) }));
+const runPose = (ph, amt = 1, arms = 0) => {
   const s = Math.sin(ph), c = Math.cos(ph);
   return grounded(P({ lean: 0.2, llF: 0.75 * s * amt + 0.1, rlF: -0.75 * s * amt + 0.1, llK: 0.15 + 1.3 * Math.max(0, c) ** 1.4 * amt, rlK: 0.15 + 1.3 * Math.max(0, -c) ** 1.4 * amt,
-    laF: -0.65 * s * amt, raF: 0.65 * s * amt, laE: 1.3, raE: 1.3, laO: 0.2, raO: 0.2, twist: 0.15 * s * amt }), 0.03 * Math.abs(c) * amt);
+    laF: -0.65 * s * amt * (1 - arms), raF: 0.65 * s * amt * (1 - arms), laE: 1.3 * (1 - arms) + 0.1, raE: 1.3 * (1 - arms) + 0.1, laO: 0.2 + 1.35 * arms, raO: 0.2 + 1.35 * arms, twist: 0.15 * s * amt }), 0.03 * Math.abs(c) * amt);
 };
 const kickPose = (s) => { // s 0..1, foot meets the ball at 0.5
   const a = s < 0.5 ? easeIn(s / 0.5) : ease((s - 0.5) / 0.5);
@@ -323,13 +473,42 @@ const kickPose = (s) => { // s 0..1, foot meets the ball at 0.5
   }));
 };
 const cheerPose = (t) => { const j = Math.abs(Math.sin(t * 6.5)); return grounded(P({ laO: 2.75, raO: 2.75, laE: 0.35, raE: 0.35, laF: 0.2, raF: 0.2, hp: -0.35, llK: 0.25 * (1 - j), rlK: 0.25 * (1 - j), llF: 0.1 * (1 - j), rlF: 0.1 * (1 - j) }), j * 0.22); };
+// both fists clenched and pumped, chest out
+const roarPose = (t) => { const p = 0.5 + 0.5 * Math.sin(t * 7); return grounded(P({ lean: -0.18, hp: -0.4, laO: 1.05, raO: 1.05, laF: 0.5 + 0.3 * p, raF: 0.5 + 0.3 * p, laE: 1.9, raE: 1.9, laT: 0.4, raT: 0.4, llO: 0.14, rlO: 0.14, llK: 0.15, rlK: 0.15 })); };
+// on both knees, sliding, arms up and head back
+const slidePose = () => P({ y: 0.6, lean: -0.32, hp: -0.55, laO: 2.4, raO: 2.4, laE: 0.3, raE: 0.3, laF: 0.5, raF: 0.5, llF: -0.05, rlF: -0.05, llO: 0.12, rlO: 0.12, llK: 1.95, rlK: 1.95 });
 const sadPose = () => grounded(P({ laO: 2.15, raO: 2.15, laE: 2.35, raE: 2.35, laF: 0.55, raF: 0.55, hp: 0.4, lean: 0.12 }));
+// bent over, hands on knees
+const slumpPose = (t) => grounded(P({ lean: 0.85 + breathe(t) * 2, hp: -0.5, laF: 0.95, raF: 0.95, laO: 0.25, raO: 0.25, laE: 0.15, raE: 0.15, llF: 0.35, rlF: 0.35, llK: 0.55, rlK: 0.55, llO: 0.1, rlO: 0.1 }));
 const readyPose = (t) => grounded(P({ lean: 0.38, llF: 0.45, rlF: 0.45, llK: 0.85, rlK: 0.85, llO: 0.2, rlO: 0.2, laO: 0.6, raO: 0.6, laF: 0.5, raF: 0.5, laE: 0.55, raE: 0.55, hp: -0.3 }), 0.025 * Math.sin(t * 9));
+// a keeper making himself big on the line before the taker starts
+const bigPose = (t) => { const w = Math.sin(t * 2.2); return grounded(P({ lean: 0.12, llO: 0.22, rlO: 0.22, llF: 0.15, rlF: 0.15, llK: 0.35, rlK: 0.35, laO: 1.45 + 0.25 * w, raO: 1.45 - 0.25 * w, laE: 0.25, raE: 0.25, laF: 0.1, raF: 0.1, hp: -0.15 }), 0.03 * Math.abs(Math.sin(t * 4.4))); };
 const divePose = P({ laO: 2.85, raO: 2.85, laE: 0.1, raE: 0.1, laF: 0.25, raF: 0.25, llF: -0.15, llK: 0.35, rlF: 0.35, rlK: 0.7, hp: -0.15, y: 0 });
 const lowPose = grounded(P({ lean: 0.55, llF: 0.95, rlF: 0.95, llK: 1.7, rlK: 1.7, llO: 0.35, rlO: 0.35, laF: 1.1, raF: 1.1, laO: 0.25, raO: 0.25, laE: 0.2, raE: 0.2, hp: -0.4 }));
 const jumpPose = P({ laO: 2.8, raO: 2.8, laE: 0.15, raE: 0.15, laF: 0.3, raF: 0.3, llF: 0.1, rlF: -0.05, llK: 0.4, rlK: 0.2, hp: -0.4, y: 0 });
 
 const kicker = makePerson(false), keeper = makePerson(true);
+// match officials: the referee by the penalty area, the assistant on the goal line
+const REF_KIT = { c1: '#e9e14a', c2: '#141414', gk: '#e9e14a' };
+const referee = makePerson(false, 'ref'), assistant = makePerson(false, 'ref');
+referee.dress(REF_KIT, '', { ...randLook(), style: 1, beard: false, boot: BOOTS[0] });
+assistant.dress(REF_KIT, '', { ...randLook(), style: 0, beard: false, boot: BOOTS[0] });
+{ // the assistant's flag
+  const f = new THREE.Group(); f.position.set(0, -0.3, 0.02); f.rotation.x = Math.PI - 0.35; assistant.elR.add(f);
+  f.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 6).translate(0, 0.12, 0), std('#222', 0.5)));
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.22), new THREE.MeshStandardMaterial({ color: 0xd8c020, side: THREE.DoubleSide, roughness: 0.8 }));
+  flag.position.set(-0.15, 0.25, 0); f.add(flag);
+}
+referee.root.position.set(5.0, 0, 10.2); referee.root.rotation.y = Math.atan2(-5.0, -10.2 + 5);
+assistant.root.position.set(-(HW + 5.5), 0, 0.05); assistant.root.rotation.y = Math.PI / 2;
+function poseOfficials(t) {
+  const b = ball.position;
+  const rp = stand(t, 1); rp.hy = clamp(Math.atan2(b.x - 5.0, b.z - 10.2) - referee.root.rotation.y, -0.9, 0.9) * 0.8;
+  if (S.screen === 'match' && S.phase === 'aim' && t - S.phaseT < 1.2) { rp.raO = 1.5; rp.raF = 0.9; rp.raE = 0.1; } // signals the kick can be taken
+  setPose(referee, rp);
+  const ap = stand(t, 2); ap.raO = 0.25; ap.raE = 0.5; ap.raF = 0.25; ap.hy = -0.35; ap.lean = 0.08;
+  setPose(assistant, ap);
+}
 
 /* ---------------- game state ---------------- */
 let clock = 0, paused = false, hold = false, auto = false;
@@ -382,7 +561,7 @@ function showMenu() {
 }
 function dressPreview() {
   S.opp = S.opp || TEAMS.find((t) => t !== S.team);
-  kicker.dress(S.team, 10, SKIN[2], HAIR[0]); keeper.dress(S.opp, 1, SKIN[1], HAIR[1]);
+  kicker.dress(S.team, 10, previewLooks.kicker); keeper.dress(S.opp, 1, previewLooks.keeper);
   S.shot = null; S.kick = null; resetKeeper();
 }
 
@@ -426,13 +605,13 @@ function startMatch() {
   $('card').hidden = true; $('menu').hidden = true; $('board').hidden = false; $('pauseBtn').hidden = false;
   S.screen = 'match'; S.opp = S.opps[S.round]; S.matchId = (S.matchId || 0) + 1;
   S.me = []; S.them = []; S.m = { round: S.round, goals: 0, saves: 0, misses: 0, corner: 0, won: false, champ: false };
-  crowd.colors(S.team, S.opp);
-  keeperLooks.me = [SKIN[(Math.random() * SKIN.length) | 0], HAIR[(Math.random() * HAIR.length) | 0]];
-  keeperLooks.them = [SKIN[(Math.random() * SKIN.length) | 0], HAIR[(Math.random() * HAIR.length) | 0]];
+  crowd.colors(S.team, S.opp); tifo.paint(S.team, S.opp);
+  keeperLooks.me = randLook(1.04); keeperLooks.them = randLook(1.04);
   Portal.playStart(); whistle(2);
   nextKick();
 }
-const keeperLooks = { me: [SKIN[1], HAIR[0]], them: [SKIN[3], HAIR[1]] };
+const keeperLooks = { me: randLook(1.04), them: randLook(1.04) };
+const previewLooks = { kicker: randLook(), keeper: randLook(1.04) };
 function decided() {
   const a = goals(S.me), b = goals(S.them), na = S.me.length, nb = S.them.length;
   if (na <= 5 && nb <= 5) {
@@ -452,8 +631,8 @@ function nextKick() {
   const shooterTeam = S.turn === 'shoot' ? S.team : S.opp, keeperTeam = S.turn === 'shoot' ? S.opp : S.team;
   const nums = [9, 10, 7, 11, 8, 4, 5, 6, 2, 3, 14, 17, 19, 21, 23];
   const arr = S.turn === 'shoot' ? S.me : S.them;
-  kicker.dress(shooterTeam, nums[arr.length % nums.length], SKIN[(Math.random() * SKIN.length) | 0], HAIR[(Math.random() * HAIR.length) | 0]);
-  keeper.dress(keeperTeam, 1, ...(S.turn === 'shoot' ? keeperLooks.them : keeperLooks.me));
+  kicker.dress(shooterTeam, nums[arr.length % nums.length], (S.kickerLook = randLook()));
+  keeper.dress(keeperTeam, 1, S.turn === 'shoot' ? keeperLooks.them : keeperLooks.me);
   S.kick = { run0: 1e9, tk: 1e9 };
   renderHud();
   const veteran = stats.goals > 12;
@@ -632,9 +811,13 @@ function resolve() {
   else { S.them.push(scored); if (!scored && kind === 'save') { stats.saves++; S.m.saves++; } }
   saveStats();
   const mineGood = sh.by === 'me' ? scored : !scored;
+  S.lastGood = mineGood;
   if (kind === 'post') { postSound(); S.shake = 0.6; } else if (kind === 'save') { saveSound(); S.shake = 0.4; }
   if (scored) { netSound(); S.shake = 0.35; }
-  if (mineGood) { crowdRoar(); crowdUni.uCheer.value = 1; } else groan();
+  if (mineGood) crowdRoar(); else groan();
+  // your fans and theirs react in opposite ways
+  const u = crowdUni; (mineGood ? u.uCheerA : u.uCheerB).value = 1; (mineGood ? u.uSadB : u.uSadA).value = 1;
+  if (mineGood) u.uDance.value = Math.max(u.uDance.value, 0.9);
   const text = sh.by === 'me'
     ? { goal: corner ? 'TOP CORNER!' : 'GOAL!', save: 'Saved!', post: sh.v > 0.955 && au <= 0.955 ? 'Off the bar!' : 'Off the post!', miss: sh.v > 1.06 ? 'Over the bar!' : 'Wide!' }[kind]
     : { goal: 'They score', save: 'SAVED!', post: 'Off the post!', miss: sh.v > 1.06 ? 'Over the bar!' : 'Wide!' }[kind];
@@ -650,7 +833,7 @@ function resolve() {
 /* ---------------- replay ---------------- */
 function startReplay() {
   const sh = S.shot;
-  S.rp = { t: S.kick.run0 > sh.t0 - 1 ? Math.max(S.kick.run0, sh.t0 - 0.75) : sh.t0 - 0.75, end: sh.t0 + sh.T + (sh.kind === 'goal' ? 1.3 : 1.0), speed: 0.42, side: Math.sign(gx(sh.u)) || 1 };
+  S.rp = { t: S.kick.run0 > sh.t0 - 1 ? Math.max(S.kick.run0, sh.t0 - 0.75) : sh.t0 - 0.75, end: sh.t0 + sh.T + (sh.kind === 'goal' ? 1.6 : 1.2), speed: 0.42, side: Math.sign(gx(sh.u)) || 1 };
   S.phase = 'replay'; $('rp').hidden = false; $('board').hidden = true;
 }
 function endReplay() {
@@ -699,12 +882,13 @@ function setPaused(p) {
   if (S.screen !== 'match' || p === paused) return;
   paused = p; keys.clear(); S.charging = false; pointerDown = false;
   p ? Portal.playStop() : Portal.playStart();
+  Fans.pause(p);
   $('pause').hidden = !p;
 }
 $('resume').addEventListener('click', () => setPaused(false));
-$('quit').addEventListener('click', () => { paused = false; showMenu(); });
+$('quit').addEventListener('click', () => { paused = false; Fans.pause(false); showMenu(); });
 wireChrome(() => setPaused(!paused));
-document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); Fans.pause(document.hidden || paused); });
 Portal.on('pause', () => { if (S.screen === 'match' && !paused) setPaused(true); });
 $('go').addEventListener('click', startCup);
 $('daily').addEventListener('click', () => { Sound.ensure(); Sound.pick(); startCup(); });
@@ -723,10 +907,177 @@ const saveSound = () => { Sound.tone(120, 0.12, 'sine', 0.4, -60); Sound.noise(0
 const netSound = () => Sound.noise(0.35, 0.18, 2400, 0.5, 0, 'bandpass');
 const crowdRoar = () => { Sound.noise(2.2, 0.32, 1100, 0.6, 0, 'bandpass'); Sound.noise(1.8, 0.2, 2000, 0.8, 0.15, 'bandpass'); Sound.noise(1.6, 0.15, 500, 0.6, 0.05, 'bandpass'); };
 const groan = () => { Sound.noise(1.3, 0.25, 420, 0.6); Sound.tone(180, 1.0, 'sine', 0.04, -60); };
-let murmurT = 0;
+// The supporters: a constant crowd bed, drums and rhythmic clapping, sung chants, whistles at the other team's taker,
+// a yell for goals and a groan for misses, all through a stadium echo. Everything is synthesised (no sound files).
+const Fans = (() => {
+  let ctx = null, out = null, wet = null, bedGain = null, chatGain = null, noiseBuf = null, timer = null;
+  let mood = '', nextT = 0, step = 0, bpm = 120, pattern = 0, drums = 0, drumsTarget = 0, singing = false, chantEnd = 0, hushed = false, stopped = false;
+  const onBeat = [];
+  function impulse(sec, decay) { // a big open stadium: long, diffuse tail
+    const n = ctx.sampleRate * sec, b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay) * (i < ctx.sampleRate * 0.02 ? i / (ctx.sampleRate * 0.02) : 1); }
+    return b;
+  }
+  function init() {
+    if (out) return true;
+    ctx = Sound.ensure(); if (!ctx || !Sound.bus) return false;
+    out = ctx.createGain(); out.gain.value = 0.9; out.connect(Sound.bus);
+    const conv = ctx.createConvolver(); conv.buffer = impulse(2.6, 2.4);
+    wet = ctx.createGain(); wet.gain.value = 0.5; wet.connect(conv); conv.connect(out);
+    // pink noise, stereo, for the crowd bed and for claps
+    const len = ctx.sampleRate * 4; noiseBuf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = noiseBuf.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+    }
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 800; lp.Q.value = 0.4;
+    bedGain = ctx.createGain(); bedGain.gain.value = 0;
+    src.connect(lp).connect(bedGain).connect(out); bedGain.connect(wet);
+    // the chatter band, slowly swelling and fading like thousands of conversations
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 0.9;
+    chatGain = ctx.createGain(); chatGain.gain.value = 0;
+    const lfo = ctx.createOscillator(), lfoG = ctx.createGain(); lfo.frequency.value = 0.17; lfoG.gain.value = 0.25;
+    const chatMod = ctx.createGain(); chatMod.gain.value = 1; lfo.connect(lfoG).connect(chatMod.gain); lfo.start();
+    src.connect(bp).connect(chatMod).connect(chatGain).connect(out);
+    src.start();
+    timer = setInterval(sched, 40);
+    return true;
+  }
+  const g0 = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const panTo = (node, p) => { if (!ctx.createStereoPanner) return node; const s = ctx.createStereoPanner(); s.pan.value = p; node.connect(s); return s; };
+  function drum(t, v, f0 = 105, f1 = 46, pan = 0) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    const p = panTo(o.connect(g), pan); p.connect(out); p.connect(wet);
+    o.start(t); o.stop(t + 0.55);
+    // the stick on the skin
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), sg = ctx.createGain();
+    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 1500;
+    sg.gain.setValueAtTime(v * 0.6, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    s.connect(f).connect(sg); sg.connect(out); sg.connect(wet);
+    s.start(t, Math.random() * 3); s.stop(t + 0.08);
+  }
+  function clap(t, v) { // a few thousand people clapping on the same beat: many short bursts, slightly out of time
+    for (let i = 0; i < 9; i++) {
+      const tt = t + Math.random() * 0.045, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = rand(900, 2400); f.Q.value = 1.1;
+      g.gain.setValueAtTime(v * rand(0.5, 1), tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + rand(0.05, 0.09));
+      const p = panTo(s.connect(f).connect(g), rand(-0.85, 0.85)); p.connect(out); p.connect(wet);
+      s.start(tt, Math.random() * 3); s.stop(tt + 0.12);
+    }
+  }
+  // Voices: detuned saws through vowel formants. vowel: [F1, F2]
+  function voices(t, dur, notes, vowel, v, spread = 1) {
+    const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), mixG = ctx.createGain();
+    f1.type = f2.type = 'bandpass'; f1.frequency.value = vowel[0]; f2.frequency.value = vowel[1]; f1.Q.value = 5; f2.Q.value = 7;
+    lp.type = 'lowpass'; lp.frequency.value = 2600;
+    mixG.connect(f1); mixG.connect(f2); f1.connect(g); f2.connect(g); g.connect(lp); lp.connect(out); lp.connect(wet);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.12); g.gain.setValueAtTime(v, t + dur - 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      const oct = i % 3 === 0 ? 0.5 : 1, det = Math.pow(2, rand(-28, 28) * spread / 1200);
+      o.frequency.setValueAtTime(440 * Math.pow(2, (notes[0][1] - 69) / 12) * oct * det, t);
+      for (const [time, midiN, glide] of notes) {
+        const f = 440 * Math.pow(2, (midiN - 69) / 12) * oct * det;
+        if (glide) o.frequency.exponentialRampToValueAtTime(f, t + time); else o.frequency.setTargetAtTime(f, t + time + rand(0, 0.04), 0.03);
+      }
+      const og = g0(1 / n); o.connect(og).connect(mixG);
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+    // breath: the hiss of many voices
+    const s = ctx.createBufferSource(), sg = g0(0.6); s.buffer = noiseBuf; s.connect(sg).connect(mixG); s.start(t, Math.random() * 3); s.stop(t + dur);
+  }
+  const OH = [430, 820], AH = [720, 1150], OO = [320, 780];
+  // two short original terrace tunes, in beats: [beat, midi]
+  const TUNES = [
+    [[0, 62], [1, 62], [1.5, 62], [2, 66], [3, 64], [4, 62], [5, 59], [6, 62], [8, null]],
+    [[0, 57], [0.5, 62], [1.5, 62], [2, 64], [2.5, 66], [3, 69], [4.5, 66], [5, 64], [6, 62], [8, null]],
+    [[0, 64], [1, 64], [2, 64], [2.5, 62], [3, 64], [3.5, 66], [4, 67], [5, 66], [6, 64], [8, null]],
+  ];
+  function chant(t) {
+    const spb = 60 / bpm, tune = TUNES[(Math.random() * TUNES.length) | 0];
+    const notes = tune.filter((n) => n[1] !== null).map(([b, m]) => [b * spb, m - 12]);
+    const dur = tune[tune.length - 1][0] * spb;
+    voices(t, dur, notes, OH, 0.22);
+    chantEnd = t + dur;
+  }
+  // Patterns over 8 eighth-notes: drum strength, clap strength.
+  const PATTERNS = [
+    { d: [1, 0, 0.8, 0, 0.9, 0.8, 0.9, 0], c: [1, 0, 1, 0, 1, 1, 1, 0] },       // boom . boom . boom boom boom .
+    { d: [1, 0, 0.6, 0, 0.9, 0, 0.6, 0], c: [0, 0, 1, 0, 0, 0, 1, 0] },         // steady, claps on the backbeat
+    { d: [1, 0.5, 0.7, 0.5, 1, 0.5, 0.7, 0.5], c: [1, 0, 1, 0, 1, 0, 1, 0] },   // fast, after a goal
+  ];
+  function sched() {
+    if (!ctx || stopped) return;
+    const spb = 60 / bpm / 2;
+    if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
+    drums += (drumsTarget - drums) * 0.12;
+    while (nextT < ctx.currentTime + 0.16) {
+      const s = step % 8, pat = PATTERNS[pattern];
+      if (drums > 0.05) {
+        const dv = pat.d[s] * drums, cv = pat.c[s] * drums;
+        if (dv > 0) { drum(nextT, 0.5 * dv, s === 0 ? 100 : 118, s === 0 ? 44 : 52, -0.2); drum(nextT + 0.012, 0.28 * dv, 150, 70, 0.3); }
+        if (cv > 0) clap(nextT + 0.02, 0.11 * cv);
+        if (dv > 0.5) { const when = (nextT - ctx.currentTime) * 1000; setTimeout(() => onBeat.forEach((f) => f(dv)), Math.max(0, when)); }
+      }
+      if (s === 0 && singing && drums > 0.5 && nextT > chantEnd + 1.5 && step % 16 === 0 && Math.random() < 0.45) chant(nextT);
+      nextT += spb; step++;
+    }
+  }
+  function level(bed, chat, tc = 0.6) {
+    const t = ctx.currentTime;
+    bedGain.gain.setTargetAtTime(bed, t, tc); chatGain.gain.setTargetAtTime(chat, t, tc);
+  }
+  function whistles(t) { // the home end whistles at the other team's taker
+    for (let i = 0; i < 14; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), tt = t + rand(0, 0.9), d = rand(0.3, 1.1), f = rand(2300, 3600);
+      o.type = 'sine'; o.frequency.setValueAtTime(f, tt); o.frequency.linearRampToValueAtTime(f * rand(0.92, 1.08), tt + d);
+      g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.018, tt + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, tt + d);
+      const p = panTo(o.connect(g), rand(-0.9, 0.9)); p.connect(out); p.connect(wet); o.start(tt); o.stop(tt + d + 0.05);
+    }
+    voices(t + 0.2, 1.8, [[0, 47], [1.6, 45, true]], OO, 0.12, 2.5); // booing
+  }
+  return {
+    onBeat,
+    set(m) {
+      if (m === mood || !init()) return;
+      const prev = mood; mood = m;
+      const t = ctx.currentTime;
+      singing = false; hushed = false;
+      if (m === 'menu') { level(0.1, 0.05, 1); drumsTarget = 0; }
+      else if (m === 'between') { level(0.32, 0.12); drumsTarget = 1; singing = true; if (prev !== 'between') { pattern = Math.random() < 0.5 ? 0 : 1; bpm = rand(112, 126); } }
+      else if (m === 'tense') { level(0.1, 0.05, 0.4); drumsTarget = 0; hushed = true; } // the crowd holds its breath
+      else if (m === 'their') { level(0.34, 0.14, 0.3); drumsTarget = 0.85; pattern = 1; whistles(t); }
+      else if (m === 'celebrate') {
+        level(0.9, 0.35, 0.05); setTimeout(() => mood === 'celebrate' && level(0.4, 0.15, 1.6), 900);
+        voices(t, 2.2, [[0, 52], [0.1, 57, true], [1.8, 50, true]], AH, 0.3, 3); // the yell
+        drumsTarget = 1; pattern = 2; bpm = 132; singing = true; chantEnd = t + 1.2;
+      } else if (m === 'sad') {
+        level(0.22, 0.1, 0.3); drumsTarget = 0;
+        voices(t, 1.6, [[0, 55], [1.4, 47, true]], OH, 0.16, 3); // the groan
+      }
+    },
+    pause(p) { stopped = p; if (out) out.gain.setTargetAtTime(p ? 0 : 0.9, ctx.currentTime, 0.05); },
+    get mood() { return mood; }, get hushed() { return hushed; },
+  };
+})();
+Fans.onBeat.push((v) => { crowdUni.uBeat.value = Math.max(crowdUni.uBeat.value, v); });
+function fanMood() {
+  if (S.screen === 'menu') return 'menu';
+  if (S.screen !== 'match') return 'between';
+  const ph = S.phase;
+  if (ph === 'aim') return S.charging ? 'tense' : 'between';
+  if (ph === 'runup' || ph === 'flight') return S.turn === 'shoot' ? 'tense' : 'their';
+  if (ph === 'result' || ph === 'replay') return S.lastGood ? 'celebrate' : 'sad';
+  return 'between';
+}
 
 /* ---------------- drawing the moment ---------------- */
 const _a = new THREE.Vector3(), _c = new THREE.Vector3(), _l = new THREE.Vector3();
+const _d = new THREE.Vector3();
 const K0 = new THREE.Vector3(-1.2, 0, 13.7), HP = new THREE.Vector3(-0.08, 0, 11.48);
 function poseKicker(t) {
   const kk = S.kick, sh = S.shot;
@@ -735,7 +1086,7 @@ function poseKicker(t) {
   let pose, pos = _a, yaw;
   if (!kk || t < kk.run0) {
     pos.copy(K0); yaw = Math.atan2(-K0.x, SPOT - K0.z);
-    pose = stand(t);
+    pose = S.turn === 'shoot' || S.screen !== 'match' ? hipsPose(t) : stand(t);
     if (S.turn === 'shoot' && S.charging) pose = mix(pose, grounded(P({ lean: 0.2, llK: 0.3, rlK: 0.3, llF: 0.15, rlF: 0.15, laO: 0.4, raO: 0.4 })), 0.8);
   } else if (t < kk.tk - 0.22) {
     const f = clamp((t - kk.run0) / (kk.tk - 0.22 - kk.run0), 0, 1);
@@ -749,8 +1100,25 @@ function poseKicker(t) {
     pos.copy(HP); pos.z -= 0.35 * s + 0.4 * ease(after); yaw = Math.PI;
     pose = mix(kickPose(s), stand(t), ease(after));
     if (sh && sh.kind && t > sh.t0 + sh.T + 0.15) {
-      const scored = sh.kind === 'goal', r = clamp((t - sh.t0 - sh.T - 0.15) / 0.35, 0, 1);
-      pose = mix(pose, scored ? cheerPose(t) : sadPose(), ease(r));
+      const scored = sh.kind === 'goal', tc = t - sh.t0 - sh.T - 0.15, r = clamp(tc / 0.35, 0, 1);
+      if (sh.party === undefined) sh.party = (Math.random() * 4) | 0;
+      if (!scored) pose = mix(pose, mix(sadPose(), slumpPose(t), ease(clamp((tc - 0.9) / 0.45, 0, 1))), ease(r));
+      else if (sh.party === 0) pose = mix(pose, cheerPose(t), ease(r));
+      else if (sh.party === 2) pose = mix(pose, roarPose(t), ease(r));
+      else { // turn away and run: arms out like a plane, or into a knee slide
+        const side = sh.u >= 0 ? -1 : 1, dir = _d.set(side * 0.62, 0, 1).normalize();
+        const turn = ease(clamp((tc - 0.15) / 0.3, 0, 1)), target = side > 0 ? Math.atan2(dir.x, dir.z) : Math.PI * 2 + Math.atan2(dir.x, dir.z);
+        yaw = lerp(Math.PI, target, turn);
+        const run = Math.max(0, tc - 0.3), slideAt = 0.55;
+        if (sh.party === 1 || run < slideAt) {
+          pos.addScaledVector(dir, 5.2 * run * Math.min(1, run * 3));
+          pose = mix(mix(pose, cheerPose(t), ease(r)), runPose(run * 15, 1, sh.party === 1 ? 1 : 0.3), turn);
+        } else {
+          const sl = run - slideAt;
+          pos.addScaledVector(dir, 5.2 * slideAt * Math.min(1, slideAt * 3) + 2.4 * (1 - Math.exp(-sl * 2.6)));
+          pose = mix(runPose(slideAt * 15, 1, 0.3), slidePose(), ease(clamp(sl / 0.18, 0, 1)));
+        }
+      }
     }
   }
   // the taker's eyes give a hint before their kick (sometimes a lie)
@@ -766,8 +1134,14 @@ function poseKicker(t) {
 function poseKeeper(t) {
   const kp = S.keeper, x0 = gx(kp.from.u);
   let pose, hx = x0, hy, roll = 0;
+  const sh = S.shot, won = sh && sh.kind && sh.kind !== 'goal', tEnd = sh ? sh.t0 + sh.T : 1e9;
   if (t < kp.t0) {
-    pose = readyPose(t); hx = x0 + 0.06 * Math.sin(t * 1.6); hy = pose.y;
+    // waving his arms on the line while you line up, then down into the ready crouch
+    const big = S.screen !== 'match' ? 1 : S.turn === 'shoot' && S.phase === 'aim' ? (S.charging ? 1 - clamp((clock - S.chargeT0) / 0.35, 0, 1) : 1) : 0;
+    pose = big > 0 ? mix(readyPose(t), bigPose(t), ease(big)) : readyPose(t);
+    hx = x0 + 0.06 * Math.sin(t * 1.6) + 0.28 * big * Math.sin(t * 1.15); hy = pose.y;
+    if (sh && sh.kind && t > tEnd + 0.3) pose = mix(pose, won ? roarPose(t) : sadPose(), ease(clamp((t - tEnd - 0.3) / 0.4, 0, 1)));
+    hy = pose.y;
   } else {
     if (!kp.cfg) {
       const T = new THREE.Vector2(gx(kp.to.u), gy(kp.to.v)), dx = T.x - x0, s = Math.sign(dx) || 1;
@@ -787,6 +1161,9 @@ function poseKeeper(t) {
       if (c.type === 'dive') { hy = lerp(c.y, 0.3, easeIn(fall)); roll = lerp(c.roll, -c.s * 1.5, fall); }
       if (c.type === 'jump') { hy = lerp(c.y, 0.97, easeIn(fall)); pose = mix(pose, stand(t), fall); roll = lerp(roll, 0, fall); }
     }
+    // after a save (or a miss) he springs back up and roars
+    const up = won ? ease(clamp((t - Math.max(kp.t0 + kp.dur + 0.9, tEnd + 0.35)) / 0.5, 0, 1)) : 0;
+    if (up > 0) { const rp = roarPose(t); hy = lerp(hy, rp.y, up); roll = lerp(roll, 0, up); pose = mix(pose, rp, up); }
   }
   pose.y = hy; pose.roll = roll;
   keeper.root.position.set(hx, 0, 0.32); keeper.root.rotation.y = 0;
@@ -867,7 +1244,11 @@ function confetti() {
 /* ---------------- update ---------------- */
 function update(dt) {
   crowdUni.uTime.value += dt;
-  crowdUni.uCheer.value = Math.max(0, crowdUni.uCheer.value - dt * 0.28);
+  for (const k of ['uCheerA', 'uCheerB']) crowdUni[k].value = Math.max(0, crowdUni[k].value - dt * 0.24);
+  for (const k of ['uSadA', 'uSadB']) crowdUni[k].value = Math.max(0, crowdUni[k].value - dt * 0.3);
+  { const singing = Fans.mood === 'between' || Fans.mood === 'celebrate' || Fans.mood === 'their'; crowdUni.uDance.value = damp(crowdUni.uDance.value, singing ? 0.45 : 0, 1.2, dt); }
+  crowdUni.uBeat.value = Math.max(0, crowdUni.uBeat.value - dt * 4);
+  if (Sound.ctx) Fans.set(fanMood());
   ledTex.offset.x = (ledTex.offset.x + dt * 0.03) % 1;
   S.shake = Math.max(0, S.shake - dt * 1.5);
   if (S.phase === 'replay') {
@@ -881,11 +1262,9 @@ function update(dt) {
     }
     if (S.phase === 'flight' && clock >= S.shot.t0 + S.shot.T) resolve();
     if (S.phase === 'result') {
-      const wait = S.wantReplay ? 1.25 : 1.7;
+      const wait = S.wantReplay ? 1.5 : 1.8;
       if (clock - S.phaseT > wait) { if (S.wantReplay) startReplay(); else { S.phase = 'between'; nextKick(); } }
     }
-    murmurT -= dt;
-    if (murmurT < 0) { murmurT = 1.9; Sound.noise(2.3, 0.035, 650, 0.5, 0, 'bandpass'); }
     if (auto) autopilot();
     padInput(dt);
   } else clock += dt;
@@ -918,7 +1297,7 @@ function autopilot() {
   }
 }
 function render(dt) {
-  poseKicker(pt); poseKeeper(pt); poseBall(pt); updateMarks(); updateCamera(dt);
+  poseKicker(pt); poseKeeper(pt); poseBall(pt); poseOfficials(pt); updateMarks(); updateCamera(dt);
   gfx.render(dt);
 }
 let last = performance.now();
@@ -930,6 +1309,8 @@ function frame(now) {
   if (!paused) update(dt);
   render(paused ? 0 : dt);
 }
+tifo.paint(S.team, TEAMS.find((t) => t !== S.team));
+crowd.colors(S.team, TEAMS.find((t) => t !== S.team));
 showMenu();
 requestAnimationFrame((t) => {
   frame(t); $('load')?.remove(); Portal.loaded();
@@ -937,11 +1318,11 @@ requestAnimationFrame((t) => {
 });
 
 window.__sk = {
-  get S() { return S; }, get clock() { return clock; }, get stats() { return stats; }, camera, gfx, kicker, keeper, ball, crowd, daily,
+  get S() { return S; }, get clock() { return clock; }, get stats() { return stats; }, camera, gfx, kicker, keeper, ball, crowd, daily, crowdUni, Fans,
   get state() { return S.screen + '/' + S.phase; },
   startCup, startMatch() { if (!S.opps.length) startCup(); startMatchCardless(); }, showMenu, nextKick, setTeam(i) { S.team = TEAMS[i]; },
   hold(v) { hold = v; }, autopilot(on) { auto = on; },
-  step(dt, cam) { update(dt); poseKicker(pt); poseKeeper(pt); poseBall(pt); updateMarks(); updateCamera(dt); cam?.(camera); gfx.render(0); },
+  step(dt, cam) { update(dt); poseKicker(pt); poseKeeper(pt); poseBall(pt); poseOfficials(pt); updateMarks(); updateCamera(dt); cam?.(camera); gfx.render(0); },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) { update(step); poseKicker(pt); poseKeeper(pt); poseBall(pt); } },
   shoot(u, v, power = 0.7) { if (S.phase !== 'aim') return false; S.aim.u = u; S.aim.v = v; startCharge(); S.chargeT0 = clock - power * (1.25 - 0.3 * k()) / 2; releaseShot(); return true; },
   dive: diveTo, replay: startReplay, endReplay,
