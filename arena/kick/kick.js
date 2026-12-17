@@ -464,7 +464,9 @@ const tone = (hex, f, a = 1, tint = null, tk = 0) => {
 const EYES = ['#3b2314', '#2a1a10', '#4a2c16', '#5a3b1f', '#3d5a7a', '#4f6b3a', '#6a7f8f'];
 // Paint the face onto the head's texture. Positions are in metres on the head (x across, y up from its centre).
 function paintFace(tex, look, plain) {
-  const W = 1024, H = 512, g = tex.image.getContext('2d');
+  // drawn in 1024x512 units onto a smaller canvas (half size: 4x less to paint and upload on every new kicker/keeper)
+  const W = 1024, H = 512, g = tex.image.getContext('2d'), k = tex.image.width / W, blur = (px) => `blur(${(px * k).toFixed(1)}px)`;
+  g.setTransform(k, 0, 0, k, 0, 0);
   const RX = HEAD.r * HEAD.sx, RY = HEAD.r * HEAD.sy;
   const th = (my) => Math.acos(clamp(my / RY, -1, 1));
   const FY = (my) => (th(my) / Math.PI) * H;
@@ -477,7 +479,7 @@ function paintFace(tex, look, plain) {
   g.filter = 'none'; g.globalAlpha = 1;
   g.fillStyle = skin; g.fillRect(0, 0, W, H);
   // soft modelling: darker round the eyes and under the jaw, a warm glow on the cheeks
-  g.filter = 'blur(7px)';
+  g.filter = blur(7);
   for (const s of [-1, 1]) { ell(s * 0.033, 0.017, 0.022, 0.014); g.fillStyle = tone(skin, 0.8, 0.55); g.fill(); }
   ell(0, -0.1, 0.07, 0.03); g.fillStyle = tone(skin, 0.75, 0.6); g.fill();
   for (const s of [-1, 1]) { ell(s * 0.045, -0.018, 0.02, 0.016); g.fillStyle = tone(skin, 1, light ? 0.16 : 0.1, '#d8645a', 0.5); g.fill(); }
@@ -503,7 +505,7 @@ function paintFace(tex, look, plain) {
       g.fillStyle = grd; g.fillRect(X, Y - 6, 2, 14);
       g.fillStyle = tone(hair, 1, a * (d > 1.38 ? 1 - (d - 1.38) / 0.12 : 1)); g.fillRect(X, Y + 8, 2, FY(-RY * 0.86) - Y);
     }
-    g.filter = 'blur(2px)'; ell(0, -0.0385, 0.019, 0.0042); g.fillStyle = tone(hair, 1, a); g.fill(); g.filter = 'none'; // moustache
+    g.filter = blur(2); ell(0, -0.0385, 0.019, 0.0042); g.fillStyle = tone(hair, 1, a); g.fill(); g.filter = 'none'; // moustache
     for (let i = 0; i < 2600; i++) { const x = rand(-0.06, 0.06), y = rand(-0.11, -0.02); g.fillStyle = Math.random() < 0.5 ? tone(hair, 1.6, 0.2) : tone(skin, 0.8, 0.18); g.fillRect(...P(x, y), 2, 2); }
   }
   // eyes: whites shaped like almonds, iris and pupil, a dark lash line and a lid crease
@@ -528,7 +530,7 @@ function paintFace(tex, look, plain) {
     }
   }
   // nose: the shadow beside the bridge and the nostrils; the shape itself is modelled
-  g.filter = 'blur(2px)';
+  g.filter = blur(2);
   for (const s of [-1, 1]) { ell(s * 0.0125, -0.006, 0.003, 0.02); g.fillStyle = tone(skin, 0.78, 0.5); g.fill(); ell(s * 0.0085, -0.0315, 0.0036, 0.0019); g.fillStyle = tone(skin, 0.4, 0.9); g.fill(); }
   // the folds from the nose to the corners of the mouth
   for (const s of [-1, 1]) { g.beginPath(); curve([s * 0.016, -0.028], [s * 0.025, -0.04], [s * 0.024, -0.052]); g.lineWidth = 2.5; g.strokeStyle = tone(skin, 0.75, 0.55); g.stroke(); }
@@ -565,7 +567,7 @@ function makePerson(keeper, role = 'player') {
   add(neck, new THREE.TorusGeometry(0.058, 0.012, 6, 18).rotateX(Math.PI / 2).scale(1, 1, 0.8), mat.band, 0, 0.0, 0); // collar
   const head = G(); head.position.y = 0.08; neck.add(head);
   // One sculpted head: a skull that narrows to the jaw and chin, with a brow ridge and cheekbones; the face is painted on.
-  const faceTex = canvasTex(1024, 512, () => {}); mat.face = std('#fff', 0.55); mat.face.map = faceTex;
+  const faceTex = canvasTex(512, 256, () => {}); mat.face = std('#fff', 0.55); mat.face.map = faceTex;
   const hg = new THREE.SphereGeometry(1, 56, 40);
   { const p = hg.attributes.position;
     for (let i = 0; i < p.count; i++) { const [x, y, z] = headShape(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, x, y, z); }
@@ -1261,23 +1263,23 @@ const Fans = (() => {
     sg.gain.setValueAtTime(v * 0.5, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
     s.connect(f).connect(sg).connect(shaper); s.start(t, Math.random() * 3); s.stop(t + 0.05);
   }
-  function snare(t, v) {
+  function snare(t, v) { // a deep marching drum: mostly skin tone, only a short soft rattle (no bright "chh")
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle';
-    o.frequency.setValueAtTime(205, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.08);
-    g.gain.setValueAtTime(v * 0.7, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-    o.connect(g).connect(shaper); o.start(t); o.stop(t + 0.14);
+    o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(130, t + 0.09);
+    g.gain.setValueAtTime(v * 0.95, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g).connect(shaper); o.start(t); o.stop(t + 0.18);
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), sg = ctx.createGain();
-    s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.7;
-    sg.gain.setValueAtTime(v, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    s.connect(f).connect(sg).connect(shaper); s.start(t, Math.random() * 3); s.stop(t + 0.18);
+    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 1100; f.Q.value = 0.5;
+    sg.gain.setValueAtTime(v * 0.35, t); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    s.connect(f).connect(sg).connect(out); s.start(t, Math.random() * 3); s.stop(t + 0.09);
   }
-  function clap(t, v) { // a few thousand people clapping on the same beat: many short bursts, slightly out of time
-    for (let i = 0; i < 8; i++) {
-      const tt = t + Math.random() * 0.04, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = rand(800, 1700); f.Q.value = 1.3;
-      g.gain.setValueAtTime(v * rand(0.5, 1), tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + rand(0.04, 0.07));
-      const p = panTo(s.connect(f).connect(g), rand(-0.85, 0.85)); p.connect(out); p.connect(wet);
-      s.start(tt, Math.random() * 3); s.stop(tt + 0.1);
+  function clap(t, v) { // thousands of hands on the same beat: a few soft, low bursts spread in time (not a crisp tick)
+    for (let i = 0; i < 4; i++) {
+      const tt = t + Math.random() * 0.05, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = rand(550, 1100); f.Q.value = 0.9;
+      g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(v * rand(0.6, 1), tt + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, tt + rand(0.06, 0.1));
+      const p = panTo(s.connect(f).connect(g), rand(-0.8, 0.8)); p.connect(out); p.connect(wet);
+      s.start(tt, Math.random() * 3); s.stop(tt + 0.12);
     }
   }
   // ---- the brass band: bright trumpets with a lip "blat" at the start of each note and vibrato on long ones
@@ -1365,7 +1367,7 @@ const Fans = (() => {
   const PATTERNS = [
     { b: [1, 0, 0, 0, 1, 0, 0, 0], s: [0, 0, 1, 0, 0, 0, 1, 0], c: [0, 0, 1, 0, 0, 0, 1, 0] },         // boom . clap . boom . clap
     { b: [1, 0, 1, 0, 1, 1, 1, 0], s: [0, 0, 0, 0, 0, 0, 0, 0], c: [1, 0, 1, 0, 1, 1, 1, 0] },         // boom . boom . boom boom boom .
-    { b: [1, 0, 0.7, 0, 1, 0, 0.7, 0], s: [0, 0.35, 0, 1, 0, 0.35, 0, 1], c: [1, 0, 1, 0, 1, 0, 1, 0] }, // fast, after a goal
+    { b: [1, 0, 0.7, 0, 1, 0, 0.7, 0], s: [0, 0, 0, 1, 0, 0, 0, 1], c: [1, 0, 1, 0, 1, 0, 1, 0] },     // fast, after a goal
   ];
   function sched() {
     if (!ctx || stopped) return;
@@ -1378,7 +1380,7 @@ const Fans = (() => {
         const bv = pat.b[s] * drums, sv = pat.s[s] * drums, cv = pat.c[s] * drums;
         if (bv > 0) bass(nextT, 0.8 * bv);
         if (sv > 0) snare(nextT, 0.32 * sv);
-        if (cv > 0) clap(nextT + 0.015, 0.075 * cv);
+        if (cv > 0) clap(nextT + 0.015, 0.06 * cv);
         if (bv > 0.5) { const when = (nextT - ctx.currentTime) * 1000; setTimeout(() => onBeat.forEach((f) => f(bv)), Math.max(0, when)); }
       }
       if (s === 0 && step % 16 === 0 && singing && drums > 0.5 && nextT > songEnd + 0.6 && Math.random() < 0.7) {
