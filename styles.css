@@ -284,7 +284,7 @@ h1, h2 { letter-spacing: -.018em; }
 /* Game studio (home page) */
 .studio { margin: 28px 0; padding: clamp(22px, 3.5vw, 36px); border-radius: 28px; color: #fff; background: radial-gradient(circle at 90% 0%, #23406b, var(--navy) 55%); }
 .studio-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 18px; }
-.studio-head h2 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 40px); }
+.studio-head h1, .studio-head h2 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 40px); }
 .studio-head p { margin: 0; max-width: 640px; color: #c4cfdf; font-size: 18px; }
 .game-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 24px; }
 .game { display: block; overflow: hidden; border-radius: 20px; background: #16263b; color: #fff; text-decoration: none; transition: transform .15s; }
@@ -300,3 +300,19 @@ a.game:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .cards.svc4 { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 1080px) { .cards.svc4 { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .cards.svc4 { grid-template-columns: 1fr; } }
+/* Featured game banner (home page) */
+.feature-game { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(18px, 3vw, 36px); align-items: center; margin: 28px 0; padding: clamp(16px, 2.5vw, 24px); border-radius: 28px; color: #fff; background: radial-gradient(circle at 90% 0%, #23406b, var(--navy) 55%); }
+.feature-game img { display: block; width: 100%; height: auto; border-radius: 18px; }
+.feature-game h2 { margin: 0 0 8px; font-size: clamp(30px, 4vw, 42px); }
+.feature-game p { color: #c4cfdf; font-size: 18px; }
+.feature-game .kicker { font-size: 13px; color: var(--gold); }
+@media (max-width: 860px) { .feature-game { grid-template-columns: 1fr; } }
+.studio .studio-head h1 { color: #fff; }
+/* seven menu tabs: keep labels on one line, and use the menu button until there is room for all of them */
+.tabs a { white-space: nowrap; }
+@media (max-width: 1120px) {
+  .menu-btn { display: block; }
+  .tabs { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; padding: 10px 16px 16px; background: var(--navy); }
+  .menu-open .tabs { display: flex; }
+  .tabs a { padding: 14px 16px; font-size: 18px; }
+}
