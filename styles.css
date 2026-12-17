@@ -41,7 +41,7 @@ main { max-width: 1160px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) clamp(
 .hero-art { position: relative; height: 280px; }
 .orb { position: absolute; left: 50%; top: 50%; width: min(240px, 80%); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffd76a, #f5b700 30%, #b06d00 70%); opacity: .85; filter: blur(.5px); }
 .chip { position: absolute; padding: 10px 16px; border-radius: 16px; background: rgba(255, 255, 255, .95); color: var(--navy); font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); animation: float 5s ease-in-out infinite; }
-.c1 { top: 6%; left: 0; } .c2 { top: 16%; right: 0; animation-delay: -1.2s; } .c3 { bottom: 14%; left: 6%; animation-delay: -2.4s; } .c4 { bottom: 4%; right: 8%; animation-delay: -3.6s; }
+.c1 { top: 6%; left: 0; } .c2 { top: 16%; right: 0; animation-delay: -1.2s; } .c3 { bottom: 14%; left: 6%; animation-delay: -2.4s; } .c4 { bottom: 4%; right: 8%; animation-delay: -3.6s; } .c5 { top: 42%; left: -2%; animation-delay: -1.8s; }
 @keyframes float { 50% { transform: translateY(-10px); } }
 
 /* Cards */
@@ -280,3 +280,23 @@ h1, h2 { letter-spacing: -.018em; }
 
 /* hidden trap field: people never see it, spam bots fill it in */
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+/* Game studio (home page) */
+.studio { margin: 28px 0; padding: clamp(22px, 3.5vw, 36px); border-radius: 28px; color: #fff; background: radial-gradient(circle at 90% 0%, #23406b, var(--navy) 55%); }
+.studio-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 18px; }
+.studio-head h2 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 40px); }
+.studio-head p { margin: 0; max-width: 640px; color: #c4cfdf; font-size: 18px; }
+.game-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 24px; }
+.game { display: block; overflow: hidden; border-radius: 20px; background: #16263b; color: #fff; text-decoration: none; transition: transform .15s; }
+a.game:hover { transform: translateY(-3px); }
+a.game:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.game img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.game .status { display: inline-block; margin: 14px 16px 0; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #dfe6f1; font-size: 13px; font-weight: 800; }
+.game .status.live { background: var(--gold); color: var(--navy); }
+.game h3 { margin: 8px 16px 4px; font-size: 20px; }
+.game p { margin: 0 16px 18px; color: #c4cfdf; font-size: 15px; }
+@media (max-width: 1080px) { .game-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .game-grid { grid-template-columns: 1fr; } }
+.cards.svc4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1080px) { .cards.svc4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .cards.svc4 { grid-template-columns: 1fr; } }
