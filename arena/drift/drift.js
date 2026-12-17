@@ -905,7 +905,7 @@ function frame(now) {
 showMenu();
 requestAnimationFrame((t) => {
   frame(t); $('load')?.remove(); Portal.loaded();
-  if (onPortal && !store.get('nd-best', null)) startRace(); // new players land straight in a race
+  if (onPortal) startRace(); // every portal player lands straight in a race (CrazyGames QA 'First gameplay start')
 });
 
 // Test hook: fast-forward the simulation without rendering.

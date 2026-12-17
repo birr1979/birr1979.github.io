@@ -1697,7 +1697,7 @@ crowd.colors(S.team, TEAMS.find((t) => t !== S.team));
 showMenu();
 requestAnimationFrame((t) => {
   frame(t); $('load')?.remove(); Portal.loaded();
-  if (onPortal && !stats.played && !stats.goals) { startCup(); startMatchCardless(); } // new players land straight in a match
+  if (onPortal) { startCup(); startMatchCardless(); } // every portal player lands straight in a match (CrazyGames QA 'First gameplay start')
 });
 
 window.__sk = {

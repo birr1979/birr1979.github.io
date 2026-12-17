@@ -159,8 +159,35 @@ export const Sound = (() => {
     s.stop(t + d + 0.05);
   }
   // Continuous engine / whoosh voice controlled by 0..1
+  // Big V8 for the monster trucks: a loop of uneven combustion thumps, sped up with the revs, driven
+  // through a soft clipper and a lowpass, plus a turbo whine for nitro.
+  let v8Buf = null;
+  function v8() {
+    if (!v8Buf) {
+      const sr = ctx.sampleRate, n = sr; v8Buf = ctx.createBuffer(1, n, sr);
+      const a = v8Buf.getChannelData(0), fires = 40, gaps = [1.1, 0.88, 1.05, 0.95, 1.12, 0.9, 1.0, 1.0]; // cross-plane burble
+      let t = 0, k = 0; const span = n / fires;
+      while (t < n - 1) {
+        const amp = 0.65 + Math.random() * 0.35, f1 = 95 + Math.random() * 30, start = Math.floor(t);
+        for (let i = 0; i < span * 1.6 && start + i < n; i++) { const s = i / sr; a[start + i] += amp * Math.exp(-s * 38) * (Math.sin(2 * Math.PI * f1 * s) + 0.5 * Math.sin(2 * Math.PI * f1 * 2.03 * s)) + amp * 0.12 * (Math.random() * 2 - 1) * Math.exp(-s * 90); }
+        t += span * gaps[k++ % 8];
+      }
+      for (let i = 0; i < 400; i++) { a[n - 400 + i] *= 1 - i / 400; a[i] *= i / 400; } // seamless loop
+    }
+    const src = ctx.createBufferSource(); src.buffer = v8Buf; src.loop = true;
+    const sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 2.6); }
+    sh.curve = curve;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 1.2;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const tw = ctx.createOscillator(), tg = ctx.createGain(); tw.type = 'sine'; tw.frequency.value = 1800; tg.gain.value = 0;
+    src.connect(sh).connect(f).connect(g).connect(fx); tw.connect(tg).connect(fx);
+    src.start(); tw.start();
+    engine = { src, f, g, tw, tg, kind: 'truck', o1: src, o2: tw };
+  }
   function engineOn(kind = 'car') {
     if (!ctx || engine) return;
+    if (kind === 'truck') return v8();
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o1.type = 'sawtooth'; o2.type = kind === 'car' ? 'square' : 'sawtooth';
     o1.frequency.value = 60; o2.frequency.value = 61;
@@ -173,6 +200,14 @@ export const Sound = (() => {
   function setEngine(x, boost = 0) {
     if (!engine) return;
     const t = ctx.currentTime;
+    if (engine.kind === 'truck') {
+      engine.src.playbackRate.setTargetAtTime(0.75 + x * 2.6 + boost * 0.35, t, 0.12);
+      engine.f.frequency.setTargetAtTime(320 + x * 1300 + boost * 600, t, 0.1);
+      engine.g.gain.setTargetAtTime(0.1 + x * 0.075 + boost * 0.025, t, 0.1);
+      engine.tw.frequency.setTargetAtTime(1500 + x * 2200, t, 0.2);
+      engine.tg.gain.setTargetAtTime(boost * 0.03, t, 0.15);
+      return;
+    }
     const base = engine.kind === 'car' ? 55 + x * 170 : 90 + x * 260;
     engine.o1.frequency.setTargetAtTime(base, t, 0.06);
     engine.o2.frequency.setTargetAtTime(base * 1.502, t, 0.06);
@@ -229,7 +264,20 @@ export const Sound = (() => {
     get muted() { return muted; }, setMuted,
     get ctx() { return ctx; }, get bus() { return fx; },   // for games that build their own sound graphs
     volumes() { if (ctx) { musicGain.gain.setTargetAtTime(0.4 * settings.music, ctx.currentTime, 0.03); fx.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.03); } },
-    crowd: (v = 1) => { noise(1.6, 0.16 * v, 1100, 0.6, 0, 'bandpass'); noise(1.1, 0.1 * v, 2100, 0.8, 0.12, 'bandpass'); },
+    crowd: (v = 1) => { // a crowd shouting "whoa": many voices gliding up then down, through vowel formants, plus a little breath
+      if (!ctx) return;
+      const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = 1.4 * v;
+      for (const [fq, q, k] of [[700, 5, 1], [1150, 6, 0.7], [2600, 8, 0.25]]) { const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = k; out.connect(f).connect(g).connect(fx); }
+      for (let i = 0; i < 12; i++) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain(), d = 0.9 + Math.random() * 0.8, w = Math.random() * 0.15;
+        const f0 = (i % 3 ? 150 : 240) * (0.85 + Math.random() * 0.4);
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t + w); o.frequency.linearRampToValueAtTime(f0 * 1.35, t + w + 0.3); o.frequency.linearRampToValueAtTime(f0 * 0.95, t + w + d);
+        vib.frequency.value = 5 + Math.random() * 2; vg.gain.value = f0 * 0.025; vib.connect(vg).connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t + w); g.gain.exponentialRampToValueAtTime(0.05, t + w + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + w + d);
+        o.connect(g).connect(out); o.start(t + w); vib.start(t + w); o.stop(t + w + d + 0.05); vib.stop(t + w + d + 0.05);
+      }
+      noise(1.2, 0.05 * v, 1300, 0.7, 0, 'bandpass');
+    },
     beep: (hi) => tone(hi ? 880 : 440, hi ? 0.5 : 0.22, 'square', 0.16),
     hit: (v = 1) => { noise(0.18, 0.25 * v, 500 + 600 * v); tone(140, 0.15, 'sine', 0.25 * v, -80); },
     boom: () => { noise(0.9, 0.45, 300, 0.5); tone(80, 0.7, 'sine', 0.4, -50); },
