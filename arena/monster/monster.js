@@ -1304,6 +1304,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter' && e.target.tagName !== 'BUTTON' && !$('menu').hidden && $('settings').hidden) start();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
+// a portal that needs the game stopped (focus lost on Y8, or an ad) opens the pause screen mid-run
+Portal.on('pause', () => { if (['play', 'count'].includes(state) && !paused) setPaused(true); });
 bindTouch($('tLeft'), 'TouchL'); bindTouch($('tRight'), 'TouchR'); bindTouch($('tBrake'), 'TouchB'); bindTouch($('tNitro'), 'TouchN');
 
 /* ---------------- per-frame rules ---------------- */
