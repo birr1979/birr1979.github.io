@@ -458,9 +458,19 @@ export function starField(scene, n = 1200, r = 1300, minY = 0.05) {
   return pts;
 }
 // Mute + back buttons wired the same way in every game.
+// Line icons drawn the same way (emoji and text glyphs render differently on every system).
+const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICONS = {
+  home: svg('<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/>'),
+  pause: svg('<path d="M9 5.5v13M15 5.5v13"/>'),
+  sound: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  muted: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>'),
+};
 export function wireChrome(onPause) {
   const mute = $('muteBtn');
-  const paint = () => { mute.textContent = Sound.muted ? '🔇' : '🔊'; };
+  document.querySelectorAll('.icons a.ic').forEach((a) => { a.innerHTML = ICONS.home; });
+  if ($('pauseBtn')) $('pauseBtn').innerHTML = ICONS.pause;
+  const paint = () => { mute.innerHTML = Sound.muted ? ICONS.muted : ICONS.sound; mute.setAttribute('aria-label', Sound.muted ? 'Sound off' : 'Sound on'); };
   paint();
   mute.addEventListener('click', () => { Sound.ensure(); Sound.setMuted(!Sound.muted); paint(); mute.blur(); });
   const p = $('pauseBtn');
@@ -538,8 +548,9 @@ export function dailyGoal(id, goals) {
 // screen stops the count; nothing counts while the tab is hidden. Returns a function that cancels the count.
 export function autoNext(btn, secs = 8) {
   const screen = btn.closest('.screen'), base = btn.textContent;
+  const own = getComputedStyle(btn).backgroundImage; // keep the button's own colours under the progress fill
   let left = secs, t = 0;
-  const paint = () => { btn.textContent = `${base} (${left})`; btn.style.backgroundImage = `linear-gradient(90deg, rgba(255,255,255,.3) ${(secs - left) / secs * 100}%, transparent 0)`; };
+  const paint = () => { btn.textContent = `${base} (${left})`; btn.style.backgroundImage = `linear-gradient(90deg, rgba(255,255,255,.3) ${(secs - left) / secs * 100}%, transparent 0)` + (own && own !== 'none' ? ', ' + own : ''); };
   const stop = (e) => {
     if (e && e.target === btn) return;
     clearInterval(t); btn.textContent = base; btn.style.backgroundImage = '';

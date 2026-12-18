@@ -400,9 +400,10 @@ ball.castShadow = true; scene.add(ball);
 /* aim marker, predicted path, dive zone */
 const glow = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, toneMapped: false, depthWrite: false });
 const aimMark = new THREE.Group(); scene.add(aimMark);
-aimMark.add(new THREE.Mesh(new THREE.RingGeometry(0.17, 0.23, 32), glow(0xffffff, 0.95)), new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), glow(0xffd23d)));
+aimMark.add(new THREE.Mesh(new THREE.RingGeometry(0.21, 0.29, 40), glow(0xffffff, 0.95)), new THREE.Mesh(new THREE.RingGeometry(0.3, 0.335, 40), glow(0x000000, 0.35)), new THREE.Mesh(new THREE.CircleGeometry(0.065, 20), glow(0xffd23d)));
+for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.12), glow(0xffffff, 0.95)); const a = (i * Math.PI) / 2; t.position.set(Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0); t.rotation.z = a + Math.PI / 2; aimMark.add(t); }
 aimMark.position.z = 0.05;
-const pathDots = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), glow(0xffffff, 0.55)); scene.add(m); return m; });
+const pathDots = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), glow(0xffffff, 0.8)); scene.add(m); return m; });
 const zone = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(2 * HW - 0.2, GH - 0.15)), new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, dashSize: 0.25, gapSize: 0.18, toneMapped: false }));
 zone.computeLineDistances(); zone.position.set(0, GH / 2, 0.08); scene.add(zone);
 const diveMark = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 32), glow(0x43f08a, 0.9)); diveMark.position.z = 0.09; scene.add(diveMark);
@@ -736,18 +737,18 @@ assistant.dress(REF_KIT, '', { ...randLook(), style: 0, beard: false, boot: BOOT
   flag.position.set(-0.15, 0.25, 0); f.add(flag);
 }
 referee.elR.add(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.034, 0.016), std('#111', 0.4, 0.3))).position.set(0.012, -0.31, 0.03); // the whistle
-referee.root.position.set(5.0, 0, 10.2); referee.root.rotation.y = Math.atan2(-5.0, -10.2 + 5);
+referee.root.position.set(5.6, 0, 5.4); referee.root.rotation.y = Math.atan2(-5.6, 0);
 assistant.root.position.set(-(HW + 5.5), 0, 0.05); assistant.root.rotation.y = Math.PI / 2;
 // The referee walks to a new spot between kicks, blows the whistle with his hand to his mouth, watches the ball,
 // and points back to the centre after a goal. The assistant shuffles on the goal line watching the keeper.
-const REF = { x: 5.0, z: 10.2, tx: 5.0, tz: 10.2, yaw: referee.root.rotation.y, ph: 0, last: 0, kick: -1, moveAt: 0 };
+const REF = { x: 5.6, z: 5.4, tx: 5.6, tz: 5.4, yaw: referee.root.rotation.y, ph: 0, last: 0, kick: -1, moveAt: 0 };
 const angTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 function poseOfficials(t) {
   const b = ball.position, dt = clamp(t - REF.last, 0, 0.05); REF.last = t;
   const inMatch = S.screen === 'match', sh = S.shot;
   // pick a new spot after each result (or now and then on the menu)
   const resultT = sh && sh.kind ? sh.t0 + sh.T : null;
-  const newSpot = (far) => { const a = rand(0, Math.PI * 2), r = far ? rand(1.2, 2.2) : rand(0.4, 0.8); REF.tx = clamp(REF.x + Math.cos(a) * r, 3.6, 6.4); REF.tz = clamp(REF.z + Math.sin(a) * r, 8.4, 12); };
+  const newSpot = (far) => { const a = rand(0, Math.PI * 2), r = far ? rand(1.2, 2.2) : rand(0.4, 0.8); REF.tx = clamp(REF.x + Math.cos(a) * r, 4.8, 6.6); REF.tz = clamp(REF.z + Math.sin(a) * r, 3.8, 7.2); };
   if (inMatch && S.phase !== 'replay' && resultT !== null && REF.kick !== S.kicks && t > resultT + (sh.kind === 'goal' ? 1.1 : 0.5)) { REF.kick = S.kicks; newSpot(true); }
   else if (inMatch && S.phase === 'aim' && !S.charging && t > REF.moveAt && t - S.phaseT > 2.5) { REF.moveAt = t + rand(3, 5); newSpot(false); } // shifting about while you line up
   else if (!inMatch && t > REF.moveAt) { REF.moveAt = t + rand(3, 6); newSpot(true); }
@@ -913,6 +914,7 @@ function nextKick() {
   S.kick = { run0: 1e9, tk: 1e9 };
   S.whistleT = clock; if (S.me.length + S.them.length > 0) whistle('kick'); // the referee blows for each kick
   renderHud();
+  if (S.me.length + S.them.length > 0) popText(stakes());
   const veteran = stats.goals > 12;
   if (S.turn === 'shoot') {
     S.phase = 'aim'; S.phaseT = clock;
@@ -925,6 +927,16 @@ function nextKick() {
     S.kick = { run0: clock + 0.45, tk: clock + 1.3 };
     setTip(veteran ? '' : touchTips ? 'Watch the taker\'s eyes · tap where to dive' : 'Watch the taker\'s eyes · click where to dive');
   }
+}
+// What the next kick means: shown as it starts, so every kick has a clear goal.
+function stakes() {
+  const arr = S.turn === 'shoot' ? S.me : S.them, mine = S.turn === 'shoot';
+  const ifGood = (arr.push(mine), decided()); arr.pop();
+  const ifBad = (arr.push(!mine), decided()); arr.pop();
+  if (ifGood === 'won') return mine ? 'Score to win it!' : 'Save it to win!';
+  if (ifBad === 'lost') return mine ? 'You must score!' : 'You must save it!';
+  const sd = S.me.length >= 5 && S.them.length >= 5 ? 'Sudden death · ' : '';
+  return sd + (mine ? `Your kick · ${S.me.length + 1}` : 'Their kick · dive to save');
 }
 function finishMatch(res) {
   if (S.phase === 'done') return;
@@ -993,6 +1005,7 @@ function releaseShot() {
   S.keeper = { from: { u: 0, v: 0.35 }, to, t0: tk + 0.1 + 0.16 * (1 - k()), dur: 0.36 };
   S.keeperReach = (72 + 42 * k()) * (1.18 - 0.5 * p);
   S.phase = 'runup'; setTip(''); $('meter').hidden = true;
+  popText(p > 0.88 ? 'Too much power!' : p < 0.3 ? 'Too soft!' : p >= 0.55 ? 'Perfect strike!' : 'Good strike');
 }
 
 /* ---------------- saving ---------------- */
@@ -1467,7 +1480,7 @@ const K0 = new THREE.Vector3(-1.2, 0, 13.7), HP = new THREE.Vector3(-0.08, 0, 11
 function poseKicker(t) {
   const kk = S.kick, sh = S.shot;
   const tall = camera.aspect < 0.8, theirs = S.turn === 'save'; // keep the taker in view on tall phone screens and in the keeper's view
-  K0.x = tall ? -0.7 : theirs ? -0.95 : -1.2; K0.z = tall ? 13.3 : theirs ? 13.0 : 13.7;
+  K0.x = tall ? -0.6 : theirs ? -0.95 : -1.2; K0.z = tall ? 13.0 : theirs ? 13.0 : 13.7;
   let pose, pos = _a, yaw;
   if (!kk || t < kk.run0) {
     pos.copy(K0); yaw = Math.atan2(-K0.x, SPOT - K0.z);
@@ -1567,6 +1580,7 @@ function poseBall(t) {
 /* ---------------- cameras ---------------- */
 const camPos = new THREE.Vector3(0, 1.6, 17), camLook = new THREE.Vector3(0, 1.1, 0);
 let camFov = 40, lastTurn = '', lastPhase = '';
+const TALL = () => camera.aspect < 0.8;
 function fitFov(pos, look, halfW, base) { // widen the view so the goal (plus margin) fits a narrow screen
   const d = Math.max(1, pos.distanceTo(look));
   const vNeed = 2 * Math.atan(Math.tan(Math.atan(halfW / d)) / camera.aspect) * 180 / Math.PI;
@@ -1589,8 +1603,15 @@ function updateCamera(dt) {
     pos = _c.set(Math.sin(a) * 7 + 3, 2.2, 15 + Math.cos(a) * 2); look = _l.set(0, 1.1, 4); fov = fitFov(pos, look, 4.6, 40);
   } else if (S.turn === 'shoot') {
     const sh = S.shot, f = sh ? clamp((pt - sh.t0) / sh.T, 0, 1.4) : 0;
-    pos = _c.set(0.5, 1.72, 18.6 - 2.6 * ease(Math.min(1, f))); look = _l.set(sh ? ball.position.x * 0.25 * f : 0, 1.08, 0);
-    fov = fitFov(pos, look, 5.0, 38);
+    if (TALL()) { // phones held upright: higher and further back, the taker low in the frame and the goal filling the width
+      pos = _c.set(0.15, 2.9, 19.6 - 2.2 * ease(Math.min(1, f))); look = _l.set(sh ? ball.position.x * 0.2 * f : 0, 0.7, 2.5);
+      fov = fitFov(pos, look, 4.15, 38);
+    } else {
+      pos = _c.set(0.5, 1.72, 18.6 - 2.6 * ease(Math.min(1, f))); look = _l.set(sh ? ball.position.x * 0.25 * f : 0, 1.08, 0);
+      fov = fitFov(pos, look, 5.0, 38);
+    }
+  } else if (TALL()) {
+    pos = _c.set(0.9, 3.0, 19.4); look = _l.set(-0.25, 0.75, 2.5); fov = fitFov(pos, look, 4.2, 36);
   } else {
     pos = _c.set(3.1, 2.75, 18.4); look = _l.set(-0.45, 1.05, 1.0); fov = fitFov(pos, look, 5.0, 36);
   }
@@ -1699,7 +1720,8 @@ crowd.colors(S.team, TEAMS.find((t) => t !== S.team));
 showMenu();
 requestAnimationFrame((t) => {
   frame(t); $('load')?.remove(); Portal.loaded();
-  if (onPortal) { startCup(); startMatchCardless(); } // every portal player lands straight in a match (CrazyGames QA 'First gameplay start')
+  // CrazyGames and Poki want gameplay at once (QA 'First gameplay start'); on other sites the player picks a team first
+  if (['crazygames', 'poki'].includes(Portal.kind)) { startCup(); startMatchCardless(); }
 });
 
 window.__sk = {
