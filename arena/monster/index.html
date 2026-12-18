@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<title>Monster Rush</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛻</text></svg>">
+<title>Road Star: Sky Rush</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>">
 <link rel="stylesheet" href="../arena.css">
 <script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
 <style>
@@ -19,6 +19,7 @@
   .chals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
   .chals .opt { text-align: left; padding: 10px 12px; }
   .chals .opt b { display: block; font-size: 15px; }
+  .skyrush { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 4px 12px; border-radius: 99px; font-size: .38em; letter-spacing: .08em; text-transform: uppercase; color: #06202a; background: linear-gradient(90deg, #19d3ff, #9cf3ff); box-shadow: 0 0 18px rgba(25, 211, 255, .55); }
   .stars { color: #ffd23c; letter-spacing: 2px; font-size: 14px; }
   .stars i { color: rgba(255, 255, 255, .22); font-style: normal; }
   .bigstars { text-align: center; font-size: 52px; line-height: 1; letter-spacing: 6px; }
@@ -52,7 +53,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="load"><i></i>Monster Rush</div>
+<div id="load"><i></i>Road Star</div>
 <div id="pop"></div>
 <div class="icons left"><!--home--><a class="ic" href="../" title="All games">⌂</a><!--/home--><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
 <div class="icons"><button class="ic" id="muteBtn" title="Sound">🔊</button></div>
@@ -74,8 +75,8 @@
 
 <div class="screen" id="menu">
   <div class="card">
-    <h1 class="title">Monster Rush</h1>
-    <p class="sub">Giant trucks, giant jumps. Six challenges, <b id="total">0 / 18</b> ★ earned.</p>
+    <h1 class="title">Road Star <span class="skyrush">Sky Rush</span></h1>
+    <p class="sub">Giant trucks, giant jumps and a car that flies. Seven challenges, <b id="total">0 / 21</b> ★ earned.</p>
     <button class="daily" id="daily"></button>
     <div class="lbl">Challenge</div>
     <div class="chals" id="chalOpts"></div>
@@ -83,8 +84,9 @@
     <div class="row" id="truckOpts"></div>
     <div class="btns"><button class="btn" id="go">▶ Start</button><button class="btn ghost" id="toGarage">🎨 Customize</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
     <div class="keys desk-only"><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> nitro · <kbd>R</kbd> reset · <kbd>P</kbd> pause<br>
-      <b>In the air:</b> hold <kbd>S</kbd> to backflip, <kbd>A</kbd>/<kbd>D</kbd> to barrel roll. Let go to level out before you land.</div>
-    <div class="keys touch-only">Gas is automatic. In the air, hold FLIP to backflip or ◀ ▶ to barrel roll. Let go before you land.</div>
+      <b>In the air:</b> hold <kbd>S</kbd> to backflip, <kbd>A</kbd>/<kbd>D</kbd> to barrel roll. Let go to level out before you land.<br>
+      <b>Sky Rush:</b> <kbd>W</kbd>/<kbd>↑</kbd> climb · <kbd>S</kbd>/<kbd>↓</kbd> dive · let go and flight assist lines you up with the next ring.</div>
+    <div class="keys touch-only">Gas is automatic. In the air, hold FLIP to backflip or ◀ ▶ to barrel roll. Let go before you land. In Sky Rush, steer with ◀ ▶: flight assist finds the rings, DIVE drops you lower.</div>
   </div>
 </div>
 
