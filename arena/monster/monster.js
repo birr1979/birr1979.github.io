@@ -979,12 +979,18 @@ function stepFly(t, dt, inp) {
   for (const o of M.spires) {
     const dx = t.pos.x - o.x, dz = t.pos.z - o.z, d = Math.hypot(dx, dz), r = o.w * (t.pos.y - o.y < o.h * 0.75 ? 0.95 : 0.7) + 1.6;
     if (d >= r || t.pos.y > o.y + o.h + 1) continue;
-    t.pos.x = o.x + (dx / d) * r; t.pos.z = o.z + (dz / d) * r;
-    const out = Math.atan2(-dx, -dz) + Math.PI; t.yaw += wrap(out - t.yaw) * 0.35; t.speed *= 0.7;
-    if (t.isPlayer && state === 'play') { Sound.hit(0.9); shake = Math.max(shake, 0.6); pop('Bonk!'); }
+    // push clear and glance off: the heading is mirrored across the rock's surface and points away from it
+    const nx = dx / d, nz = dz / d; t.pos.x = o.x + nx * (r + 0.6); t.pos.z = o.z + nz * (r + 0.6);
+    let hx = -Math.sin(t.yaw), hz = -Math.cos(t.yaw); const into = hx * nx + hz * nz;
+    if (into < 0) { hx -= 2 * into * nx; hz -= 2 * into * nz; }
+    hx += nx * 0.5; hz += nz * 0.5; t.yaw = Math.atan2(-hx, -hz); t.steer = 0;
+    if (t.bumpT <= 0) { t.speed = Math.max(28, t.speed * 0.7); t.bumpT = 0.6; if (t.isPlayer && state === 'play') { Sound.hit(0.9); shake = Math.max(shake, 0.6); pop('Bonk!'); } }
   }
+  t.bumpT = (t.bumpT || 0) - dt;
   const lim = SIZE / 2 - 14;
-  for (const k of ['x', 'z']) if (Math.abs(t.pos[k]) > lim) { t.pos[k] = Math.sign(t.pos[k]) * lim; t.yaw += Math.PI * dt; }
+  for (const k of ['x', 'z']) if (Math.abs(t.pos[k]) > lim) { // world edge: turn back towards the middle
+    t.pos[k] = Math.sign(t.pos[k]) * lim; t.yaw += wrap(Math.atan2(t.pos.x, t.pos.z) - t.yaw) * Math.min(1, 4 * dt);
+  }
   t.q.setFromEuler(_e.set(t.grounded ? 0 : t.pitch, t.yaw, -t.bank)); basis(t);
   t.w.set(0, 0, 0); t.airT = 0; t.flip = t.roll = 0;
 }
