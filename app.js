@@ -47,6 +47,33 @@ document.getElementById('menuBtn').addEventListener('click', (e) => {
 document.getElementById('year').textContent = new Date().getFullYear();
 
 const form = document.getElementById('contactForm');
+// Spam guards. Bots that post straight to Web3Forms skip this page, so the real block is hCaptcha:
+// it must be switched on in the Web3Forms dashboard (form settings, Block Spam: hCaptcha), and then
+// Web3Forms rejects any message without a solved captcha. The checks below stop bots that fill the page.
+// The hCaptcha script (free Web3Forms sitekey in index.html) loads only once the form is on screen.
+const shownAt = { t: 0 };
+let captchaLoading = false;
+function loadCaptcha() {
+  if (captchaLoading) return;
+  captchaLoading = true;
+  const sc = document.createElement('script');
+  sc.src = 'https://js.hcaptcha.com/1/api.js'; sc.async = true; sc.defer = true;
+  document.head.appendChild(sc);
+}
+new IntersectionObserver((ents) => {
+  if (ents.some((x) => x.isIntersecting)) { if (!shownAt.t) shownAt.t = performance.now(); loadCaptcha(); }
+}).observe(form);
+form.addEventListener('focusin', () => { if (!shownAt.t) shownAt.t = performance.now(); loadCaptcha(); });
+const LINK = /(https?:\/\/|www\.|\[url|<a\s)/i;
+function spamReason(f) {
+  const name = String(f.get('name') || ''), msg = String(f.get('message') || ''), org = String(f.get('org') || '');
+  if (f.get('botcheck')) return 'bot';
+  if (!shownAt.t || performance.now() - shownAt.t < 4000) return 'fast';
+  if (LINK.test(name) || LINK.test(org)) return 'link';
+  if ((msg.match(new RegExp(LINK.source, 'gi')) || []).length > 2) return 'links';
+  return '';
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(form), note = document.getElementById('contactNote'), btn = form.querySelector('button');
@@ -54,6 +81,24 @@ form.addEventListener('submit', async (e) => {
   if (!GOOGLE_FORM.ready) {
     note.className = 'small err';
     note.textContent = 'Our online form is being set up and will be ready very soon. Please check back shortly.';
+    return;
+  }
+  const why = spamReason(f);
+  if (why === 'link' || why === 'links') {
+    note.className = 'small err';
+    note.textContent = 'Please leave out web links (up to two in the message), then send again.';
+    return;
+  }
+  if (why) { // looks automated: act as if sent, send nothing
+    form.reset(); if (window.hcaptcha) try { window.hcaptcha.reset(); } catch { /* not rendered */ }
+    note.className = 'small ok';
+    note.textContent = '✅ Thank you! Your message was sent. We usually reply within one business day.';
+    return;
+  }
+  const token = String(f.get('h-captcha-response') || '');
+  if (!token) {
+    note.className = 'small err';
+    note.textContent = 'Please tick “I am human” above the Send button.';
     return;
   }
   const data = new URLSearchParams({
@@ -65,17 +110,15 @@ form.addEventListener('submit', async (e) => {
   });
   btn.disabled = true; note.className = 'small'; note.textContent = 'Sending…';
   try {
-    if (f.get('botcheck')) throw new Error('bot');
     let sent = false;
     try {
-      const r = await fetch('https://api.web3forms.com/submit', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          access_key: WEB3FORMS_KEY, subject: `Website message: ${f.get('topic')}`, from_name: 'birrprotech.com',
-          name: f.get('name'), email: f.get('email'), organization: org || 'Not given', phone: f.get('phone') || 'Not given',
-          topic: f.get('topic'), message: f.get('message'),
-        }),
-      });
+      const w = new FormData();
+      for (const [k, v] of Object.entries({
+        access_key: WEB3FORMS_KEY, subject: `Website message: ${f.get('topic')}`, from_name: 'birrprotech.com',
+        name: f.get('name'), email: f.get('email'), organization: org || 'Not given', phone: f.get('phone') || 'Not given',
+        topic: f.get('topic'), message: f.get('message'), 'h-captcha-response': token,
+      })) w.append(k, v);
+      const r = await fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { Accept: 'application/json' }, body: w });
       sent = (await r.json()).success === true;
     } catch { /* fall back below */ }
     // Record in the Google spreadsheet too. Google Forms does not allow reading the reply cross-site,
@@ -89,6 +132,7 @@ form.addEventListener('submit', async (e) => {
     note.textContent = 'Sorry, the message could not be sent. Please check your connection and try again.';
   } finally {
     btn.disabled = false;
+    if (window.hcaptcha) try { window.hcaptcha.reset(); } catch { /* not rendered */ }
   }
 });
 

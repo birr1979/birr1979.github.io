@@ -366,10 +366,10 @@
             <img src="img/spotkick.jpg" alt="Spot Kick Cup: a 3D penalty kick in a floodlit stadium" width="960" height="540" loading="lazy">
             <span class="status">Coming soon</span><h3>Spot Kick Cup</h3><p>3D penalty shootout cup: 16 countries, slow-motion replays and a roaring crowd.</p>
           </div>
-          <div class="game">
+          <a class="game" href="https://www.gamepix.com/play/road-star-sky-rush" target="_blank" rel="noopener">
             <img src="img/roadstar.jpg" alt="Road Star: Sky Rush: a white flying electric car with wings out above a desert canyon" width="960" height="540" loading="lazy">
-            <span class="status">Coming soon</span><h3>Road Star: Sky Rush</h3><p>3D monster trucks and a flying electric car: races, car crushing, backflips and rings in the sky.</p>
-          </div>
+            <span class="status live">Play on GamePix ↗</span><h3>Road Star: Sky Rush</h3><p>3D monster trucks and a flying electric car: races, car crushing, backflips and rings in the sky.</p>
+          </a>
           <div class="game">
             <img src="img/synthslide.jpg" alt="Synthslide: a neon car drifting through a night city" width="960" height="540" loading="lazy">
             <span class="status">Coming soon</span><h3>Synthslide</h3><p>3D neon drift racer: hold the drift, charge the boost, beat three rivals.</p>
@@ -453,17 +453,18 @@
       <p class="lead">We’re here to support your next technology, engineering or media project. Reach out for quotes, consultations or general questions. The first conversation is free.</p>
       <div class="split contact-wrap">
         <form class="contact" id="contactForm">
-          <label>Your name<input name="name" required autocomplete="name"></label>
-          <label>Email<input name="email" type="email" required autocomplete="email"></label>
-          <label>Organization <span class="opt">(optional)</span><input name="org" autocomplete="organization"></label>
-          <label>Phone <span class="opt">(optional)</span><input name="phone" type="tel" autocomplete="tel"></label>
+          <label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>
+          <label>Email<input name="email" type="email" required maxlength="120" autocomplete="email"></label>
+          <label>Organization <span class="opt">(optional)</span><input name="org" maxlength="120" autocomplete="organization"></label>
+          <label>Phone <span class="opt">(optional)</span><input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
           <label>What can we help with?
             <select name="topic"><option>Cloud &amp; IT services</option><option>Software or ERP development</option><option>QA automation &amp; testing</option><option>A website or app</option><option>Media production</option><option>Hosting &amp; support</option><option>Home Games</option><option>Something else</option></select>
           </label>
-          <label>Message<textarea name="message" rows="5" required placeholder="What are you trying to do? Any deadline or budget in mind?"></textarea></label>
+          <label>Message<textarea name="message" rows="5" required minlength="10" maxlength="4000" placeholder="What are you trying to do? Any deadline or budget in mind?"></textarea></label>
           <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div class="h-captcha" data-sitekey="50b2fe65-b00b-4b9e-ad62-3ba471098be2"></div>
           <button class="btn primary" type="submit">Send message </button>
-          <p class="small" id="contactNote"></p>
+          <p class="small" id="contactNote" role="status"></p>
         </form>
         <ul class="values contact-info">
           <li><b>Business hours</b><span>Monday to Friday, 9 AM to 6 PM (Eastern).</span></li>
