@@ -97,6 +97,7 @@ a.card:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(13, 27,
 .game-shot span { padding-bottom: 6px; }
 .game-shot .play { margin: auto 12px 14px; padding: 8px 6px; white-space: nowrap; border-radius: 999px; background: var(--gold); color: var(--navy); font-weight: 700; font-size: 13px; text-align: center; text-decoration: none; }
 .game-shot .play:hover { filter: brightness(1.05); }
+.shot .plays-mini { display: flex; flex-wrap: wrap; gap: 6px; margin: auto 12px 14px; padding: 0; } .plays-mini .play { flex: 1 1 auto; margin: 0; padding: 8px 10px; }
 .industries { margin: 10px 0 28px; }
 .pills { display: flex; flex-wrap: wrap; gap: 10px; }
 .pills span { padding: 9px 16px; border-radius: 999px; background: #fff; font-weight: 600; box-shadow: 0 3px 12px rgba(13, 27, 42, .07); }
@@ -298,7 +299,14 @@ a.game:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .game .status { display: inline-block; margin: 14px 16px 0; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #dfe6f1; font-size: 13px; font-weight: 800; }
 .game .status.live { background: var(--gold); color: var(--navy); }
 .game h3 { margin: 8px 16px 4px; font-size: 20px; }
-.game p { margin: 0 16px 18px; color: #c4cfdf; font-size: 15px; }
+.game { display: flex; flex-direction: column; }
+.game .status { align-self: flex-start; }
+.game p { margin: 0 16px 14px; color: #c4cfdf; font-size: 15px; }
+.game .plays { display: flex; flex-wrap: wrap; gap: 8px; margin: auto 16px 18px; }
+.btn-play { flex: 1 1 auto; padding: 9px 12px; border-radius: 999px; background: var(--gold); color: var(--navy); font-weight: 800; font-size: 14px; text-align: center; text-decoration: none; white-space: nowrap; transition: filter .15s, transform .15s; }
+.btn-play:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.btn-play:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.game > a img { transition: transform .25s; } .game > a:hover img { transform: scale(1.03); } .game > a { overflow: hidden; display: block; }
 @media (max-width: 1080px) { .game-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .game-grid { grid-template-columns: 1fr; } }
 .cards.svc4 { grid-template-columns: repeat(4, 1fr); }
@@ -314,3 +322,4 @@ a.game:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   .menu-open .tabs { display: flex; }
   .tabs a { padding: 14px 16px; font-size: 18px; }
 }
+.cg-game .cg-btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
