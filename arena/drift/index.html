@@ -9,13 +9,13 @@
 <link rel="stylesheet" href="../arena.css">
 <script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
 <style>
-  #mini { position: fixed; top: 64px; right: 14px; z-index: 5; width: 150px; height: 150px; border-radius: 16px; background: rgba(10, 6, 30, .55); border: 1px solid var(--line); pointer-events: none; }
+  #mini { position: fixed; top: calc(64px + var(--sat)); right: 14px; z-index: 5; width: 150px; height: 150px; border-radius: 16px; background: rgba(10, 6, 30, .55); border: 1px solid var(--line); pointer-events: none; }
   #wrong { color: #ff4d6d; font-weight: 900; font-size: 22px; text-shadow: 0 0 12px #ff4d6d; }
   #spd { font-size: clamp(34px, 7vw, 64px); }
   .tier1 i { background: linear-gradient(90deg, #2ef2ff, #2ef2ff) !important; }
   .tier2 i { background: linear-gradient(90deg, #ffb020, #ff6a00) !important; box-shadow: 0 0 14px #ff8a00 !important; }
   .tier3 i { background: linear-gradient(90deg, #b44dff, #ff3fd2) !important; box-shadow: 0 0 16px #ff3fd2 !important; }
-  .hud .tl { top: 66px; }
+  .hud .tl { top: calc(66px + var(--sat)); }
   #carOpts.sw { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; } #carOpts.sw button { width: 100%; max-width: 40px; height: auto; aspect-ratio: 1; }
   @media (max-width: 560px) { #carOpts.sw { grid-template-columns: repeat(6, 1fr); justify-items: center; } }
   @media (max-height: 520px) { #menu .sub, #menu .opt small { display: none; } #menu .row { margin: 6px 0; } }
@@ -24,8 +24,8 @@
   #pop div { animation: popUp 1.4s ease-out forwards; white-space: nowrap; }
   @keyframes popUp { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
   .sw button { font-size: 13px; width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); cursor: pointer; padding: 0; } .sw button.on { border-color: #fff; box-shadow: 0 0 0 3px var(--cyan); }
-  @media (max-width: 520px) { #mini { width: 96px; height: 96px; top: 60px; } }
-  @media (max-height: 520px) { #mini { width: 110px; height: 110px; top: 60px; } .hud .tl { top: 60px; } }
+  @media (max-width: 520px) { #mini { width: 96px; height: 96px; top: calc(60px + var(--sat)); } }
+  @media (max-height: 520px) { #mini { width: 110px; height: 110px; top: calc(60px + var(--sat)); } .hud .tl { top: calc(60px + var(--sat)); } }
 </style>
 </head>
 <body>

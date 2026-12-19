@@ -15,7 +15,7 @@
   .chip .pips { letter-spacing: 1px; font-size: 12px; }
   .chip.out { opacity: .35; filter: grayscale(.7); }
   .chip.me { border-color: var(--cyan); }
-  #feed { position: fixed; top: 64px; left: 14px; z-index: 5; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  #feed { position: fixed; top: calc(64px + var(--sat)); left: 14px; z-index: 5; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   #feed div { padding: 5px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-weight: 800; font-size: 13px; animation: cardIn .3s; }
   #dash { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 13px; letter-spacing: 1px;
     background: conic-gradient(var(--pink) calc(var(--p) * 1%), rgba(255,255,255,.1) 0); box-shadow: 0 0 18px rgba(255,63,210,.4); }

@@ -123,7 +123,7 @@ export const Sound = (() => {
       musicGain.connect(master);
       fx = ctx.createGain(); fx.gain.value = settings.sfx; fx.connect(master);
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return ctx;
   }
   function tone(f, d, type = 'square', v = 0.15, slide = 0, when = 0, dest) {
@@ -257,8 +257,23 @@ export const Sound = (() => {
   Portal.on('audio', apply);                              // the portal's own mute switch always wins
   Portal.on('pause', () => { duck = true; apply(); });    // silent while an ad plays
   Portal.on('resume', () => { duck = false; apply(); });
-  // browsers keep audio suspended until the first tap or key
-  for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, () => { if (ctx && ctx.state === 'suspended') ctx.resume(); });
+  // Browsers keep audio off until the first tap or key. iPhone needs more: the context must be made or resumed
+  // inside the tap (touchend counts, pointerdown may not), a sound must start in that tap, it comes back
+  // 'interrupted' after a call or app switch, and Web Audio stays silent on the ring/silent switch unless
+  // the audio session is 'playback' (Safari 16.4+). Capture phase, so a game that stops the event still unlocks.
+  let unlocked = false;
+  const unlock = () => {
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
+    if (!ctx) ensure();
+    if (!ctx) return;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (!unlocked) {
+      unlocked = true;
+      try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0); } catch { /* fine */ }
+    }
+  };
+  for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'click']) addEventListener(ev, (e) => { if (e.isTrusted) unlock(); }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running' && unlocked) ctx.resume().catch(() => {}); });
   return {
     ensure, tone, noise, engineOn, setEngine, engineOff, startMusic, stopMusic,
     get muted() { return muted; }, setMuted,

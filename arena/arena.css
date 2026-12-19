@@ -1,5 +1,5 @@
 /* Shared look for the 3D arena games */
-:root {
+:root { --sat: env(safe-area-inset-top, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
   --ink: #f4f1ff;
   --dim: #a9a3c9;
   --cyan: #2ef2ff;
@@ -17,9 +17,9 @@ canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: bloc
 /* HUD */
 .hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .hud .tl, .hud .tr, .hud .tc, .hud .bl, .hud .br, .hud .bc { position: absolute; }
-.hud .tl { top: 14px; left: 16px; }
-.hud .tr { top: 14px; right: 16px; text-align: right; }
-.hud .tc { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; }
+.hud .tl { top: calc(14px + var(--sat)); left: calc(16px + var(--sal)); }
+.hud .tr { top: calc(14px + var(--sat)); right: calc(16px + var(--sar)); text-align: right; }
+.hud .tc { top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%); text-align: center; }
 .hud .bl { bottom: 16px; left: 16px; }
 .hud .br { bottom: 16px; right: 16px; text-align: right; }
 .hud .bc { bottom: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
@@ -86,9 +86,9 @@ table.res td:last-child { text-align: right; color: var(--dim); }
 .pb { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--gold); color: #2a1600; font-weight: 900; font-size: 13px; animation: medal .8s; }
 
 /* top-corner icon buttons */
-.icons { position: fixed; top: 12px; right: 12px; z-index: 12; display: flex; gap: 8px; } /* above menus and result cards, so sound and home always work */
-@media (max-width: 600px) and (min-height: 521px) { .screen { padding-top: 64px; } } /* narrow phones: cards start below the corner buttons */
-.icons.left { right: auto; left: 12px; }
+.icons { position: fixed; top: calc(12px + var(--sat)); right: calc(12px + var(--sar)); z-index: 12; display: flex; gap: 8px; } /* above menus and result cards, so sound and home always work */
+@media (max-width: 600px) and (min-height: 521px) { .screen { padding-top: calc(64px + var(--sat)); } } /* narrow phones: cards start below the corner buttons */
+.icons.left { right: auto; left: calc(12px + var(--sal)); }
 [hidden].ic, .hud[hidden] { display: none !important; }
 .ic { width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   font-size: 18px; cursor: pointer; display: grid; place-items: center; text-decoration: none; backdrop-filter: blur(6px); padding: 0; }

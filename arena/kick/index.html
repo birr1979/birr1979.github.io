@@ -59,7 +59,7 @@
   #rp small { position: absolute; right: 22px; bottom: calc(9vh + 14px); font-weight: 800; color: rgba(255, 255, 255, .7); }
   .banner { text-shadow: 0 0 30px rgba(67, 240, 138, .8), 0 0 60px rgba(255, 210, 61, .5), 0 5px 0 #000; }
   .banner.bad { text-shadow: 0 0 30px rgba(255, 75, 75, .9), 0 5px 0 #000; }
-  @media (max-width: 560px) and (min-height: 521px) { #board { top: calc(max(12px, env(safe-area-inset-top)) + 50px); width: calc(100vw - 24px); } }
+  @media (max-width: 560px) and (min-height: 521px) { #board { top: calc(var(--sat) + 62px); width: calc(100vw - 24px); } }
   @media (max-width: 520px) { .teams { grid-template-columns: repeat(2, 1fr); } .bracket { grid-template-columns: repeat(2, 1fr); } #tip { font-size: 13px; } }
   @media (max-height: 520px) {
     #board { width: min(250px, calc(100vw - 236px)); padding: 5px 9px; gap: 1px; }

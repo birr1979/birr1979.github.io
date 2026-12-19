@@ -15,7 +15,7 @@
   .big { text-shadow: 0 0 18px rgba(255, 90, 31, .7), 0 3px 0 #000; }
   .opt.on { background: rgba(255, 210, 60, .14); box-shadow: 0 0 18px rgba(255, 210, 60, .25), inset 0 0 0 1px var(--cyan); }
   table.res tr.me td { background: rgba(255, 210, 60, .08); }
-  .hud .tl { top: 66px; }
+  .hud .tl { top: calc(66px + var(--sat)); }
   .chals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
   .chals .opt { text-align: left; padding: 10px 12px; }
   .chals .opt b { display: block; font-size: 15px; }
@@ -31,7 +31,7 @@
     font-size: clamp(20px, 4vw, 38px); color: #ffd23c; text-shadow: 0 3px 0 #000, 0 0 18px rgba(255, 90, 31, .8); }
   #pop div { animation: popUp 1.5s ease-out forwards; white-space: nowrap; }
   @keyframes popUp { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
-  #garage { position: fixed; z-index: 20; right: 14px; top: 14px; bottom: 14px; width: min(392px, 48vw); display: flex; flex-direction: column; padding: 14px 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+  #garage { position: fixed; z-index: 20; right: 14px; top: calc(14px + var(--sat)); bottom: 14px; width: min(392px, 48vw); display: flex; flex-direction: column; padding: 14px 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); }
   #garage[hidden] { display: none; }
   .gh { display: flex; align-items: center; justify-content: space-between; font-size: 24px; } .gh .btn { padding: 9px 22px; font-size: 16px; }
   #garage .scroll { overflow-y: auto; flex: 1; min-height: 0; touch-action: pan-y; padding: 2px 6px 4px 2px; }
@@ -47,7 +47,7 @@
   .numrow { display: flex; gap: 8px; } .numrow .btn { padding: 8px 10px; font-size: 13px; flex: 1; }
   #gNum { width: 62px; text-align: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .1); color: #fff; font: 900 22px system-ui; }
   @media (orientation: portrait) { #garage { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 54vh; } }
-  @media (max-width: 560px) { .chals { grid-template-columns: 1fr 1fr; } #hud .tc { top: 60px; } .hud .tl { top: 118px; } .screen { place-items: start center; } }
+  @media (max-width: 560px) { .chals { grid-template-columns: 1fr 1fr; } #hud .tc { top: calc(60px + var(--sat)); } .hud .tl { top: calc(118px + var(--sat)); } .screen { place-items: start center; } }
   @media (max-height: 520px) { .chals small { display: none; } .chals .opt { padding: 6px 10px; } .screen { place-items: start center; } }
 </style>
 </head>
