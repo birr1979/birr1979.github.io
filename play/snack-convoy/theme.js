@@ -9,6 +9,16 @@
     shirt: SHIRT[Math.floor(hash(id * 5 + 3) * SHIRT.length)], pants: PANTS[Math.floor(hash(id * 11 + 4) * PANTS.length)], hat: hash(id * 13) < 0.25 ? 'cap' : null,
     capC: SHIRT[Math.floor(hash(id * 17) * SHIRT.length)] });
 
+  const SIGNS = ['FRIES', 'HOT DOGS', 'BURGERS', 'TACOS', 'NOODLES', 'PIZZA', 'NACHOS', 'BBQ', 'SUSHI', 'LOBSTER', 'WAGYU', 'TRUFFLE', 'TASTING', 'FEAST', 'BANQUET', 'LEGEND', 'MYTHIC'];
+  // Bun the dog naps under the prep table; tap for a happy bonus.
+  function dog(g, v, t) {
+    const happy = v.pet < 2, x = 24, y = 136, bob = happy ? Math.round(Math.abs(Math.sin(t * 10))) : 0;
+    R(g, x, y - 6 - bob, 11, 5, '#c68642'); R(g, x + 1, y - 2 - bob, 2, 2, '#9c6531'); R(g, x + 8, y - 2 - bob, 2, 2, '#9c6531');
+    R(g, x + 9, y - 10 - bob, 6, 5, '#c68642'); R(g, x + 9, y - 11 - bob, 2, 3, '#7a4a22'); R(g, x + 13, y - 8 - bob, 1, 1, '#1b1b1b'); R(g, x + 14, y - 7 - bob, 2, 1, '#3a2a20');
+    if (happy) R(g, x + 12, y - 5 - bob, 2, 2, '#ff6f91');
+    const wag = Math.sin(t * (happy ? 30 : 4)) > 0; R(g, x - 3, y - (wag ? 9 : 6) - bob, 3, 2, '#c68642');
+    if (v.petReady && !happy && Math.floor(t * 2) % 2) sparkle(g, x + 18, y - 14, 1, '#ffe066');
+  }
   function food(g, x, y, k) { // a little burger box
     R(g, x, y + 1, 5, 3, '#f4a340'); R(g, x, y + 2, 5, 1, k % 2 ? '#5ee08a' : '#6b3a1f'); R(g, x + 1, y, 3, 1, '#f4a340');
   }
@@ -19,11 +29,11 @@
     cur: '$', curAfter: false,
     colors: { bg: '#1d1430', panel: '#2a1f45', card: '#3a2c5e', edge: '#120b22', accent: '#ffcf3f', accent2: '#ff6f61' },
     edge: ['#6ec6ff', '#4a4f5a'],
-    names: { rawIcon: '🥬', goodsIcon: '🍔', needRaw: 'Need ingredients', goodsFull: 'Pass is full!', needGoods: 'No food ready', rawFull: 'Crate full!', boost: 'Lunch rush! ×3', endlessGoal: '♾️ Endless convoy' },
+    names: { rawIcon: '🥬', goodsIcon: '🍔', needRaw: 'Need ingredients', goodsFull: 'Pass is full!', needGoods: 'No food ready', rawFull: 'Crate full!', boost: 'Lunch rush! ×3', petBoost: 'Happy crew! ×1.5', endlessGoal: '♾️ Endless convoy' },
     tabs: ['Prep', 'Grill', 'Serve', 'Grow'],
-    modes: { classic: 'Classic', hands: 'Hands only', endless: 'Endless' },
+    modes: { classic: 'Classic', hands: 'Hands only', tiny: 'Tiny truck', endless: 'Endless' },
     up: {
-      unit: { icon: '🧑‍🍳', name: 'Hire a prep cook', short: 'cooks', desc: 'Chops ingredients on their own' },
+      unit: { icon: '🧑‍🍳', name: 'Hire a prep cook', short: 'cooks', verb: 'Hire', desc: 'Chops ingredients on their own' },
       speed: { icon: '🔪', name: 'Sharper knives', desc: 'Cooks prep faster' },
       capA: { icon: '📦', name: 'Bigger crate', desc: 'Holds more ingredients' },
       tapB: { icon: '🍳', name: 'Wider grill', desc: 'Cook more per tap' },
@@ -57,6 +67,8 @@
       goal: 'Your goal: buy <b>{goal}</b> for <b>{cost}</b>. The clock is running!',
       hands: 'Hands only: no helpers allowed. Reach <b>{goal}</b> for <b>{cost}</b>!',
       endless: 'Endless: no finish line. Build the biggest convoy you can!',
+      tiny: 'Tiny truck: every crate and shelf holds very little. Reach <b>{goal}</b> for <b>{cost}</b>!',
+      pet: 'Psst! Tap <b>Bun the dog</b> under the table. A happy crew earns more.',
       fullA: 'The crate is <b>FULL</b>. Tap the truck or hire a <b>Grill hand</b>.',
       fullB: 'The pass shelf is <b>FULL</b>. Tap the street or hire a <b>Cashier</b>.',
       gold: 'A <b>golden coin</b>! Tap it quickly for a bonus.',
@@ -67,6 +79,7 @@
     zones: { a: [2, 60, 72, 80], b: [78, 52, 100, 88], c: [0, 142, 180, 58] },
     labels: { raw: [38, 146], goods: [126, 146] },
     goldArea: [20, 44, 140, 90],
+    pet: { zone: [18, 118, 26, 20] },
 
     draw(g, v) {
       const t = v.t;
@@ -102,6 +115,7 @@
       R(g, 8, 108, 62, 5, '#c98b52'); R(g, 8, 113, 62, 2, '#9a6436'); R(g, 10, 115, 2, 21, '#9a6436'); R(g, 66, 115, 2, 21, '#9a6436');
       for (let i = 0; i < cooks && i < 4; i++) { const [x] = cookAt(i); R(g, x - 3, 106, 7, 2, '#f1e3c6'); R(g, x - 1 + (Math.sin(t * 9 + i) > 0 ? 1 : 0), 105, 2, 1, v.speed > 3 ? '#9ad7ff' : '#7a7a7a'); }
       if (v.units === 0) text(g, 'HIRE', 38, 92, '#9a6436');
+      dog(g, v, t);
       if (v.units > 8) v.badges.push([38, 98, '🧑‍🍳 ×' + v.units]);
       // ingredient crate
       R(g, 44, 120, 24, 16, '#b07a45'); R(g, 44, 125, 24, 1, '#8a5a2e'); R(g, 44, 130, 24, 1, '#8a5a2e'); R(g, 44, 120, 24, 1, '#8a5a2e');
@@ -115,7 +129,7 @@
       R(g, 157, 84, 15, 12, '#9ed9ff'); R(g, 159, 85, 3, 6, '#d6f0ff');
       R(g, 172, 108, 3, 4, '#fff7c2');
       // roof sign
-      R(g, 94, 54, 44, 12, '#2b2140'); text(g, v.units > 0 ? 'SNACKS' : 'OPEN', 116, 57, '#ffcf3f');
+      R(g, 94, 54, 44, 12, '#2b2140'); text(g, v.units > 0 ? SIGNS[Math.min(v.menu, SIGNS.length - 1)] : 'OPEN', 116, 57, '#ffcf3f');
       // window
       R(g, 88, 76, 58, 30, '#3b2a22');
       for (let i = 0; i < 10; i++) R(g, 86 + i * 6, 70, 6, 6, i % 2 ? '#ffffff' : '#ff5a5f');

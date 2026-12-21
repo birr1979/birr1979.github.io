@@ -26,14 +26,19 @@
   const save = (k, v) => Portal.setItem(k, JSON.stringify(v));
   let meta = Object.assign({ best: {}, wins: {}, last: 'classic', mute: false, music: true }, load(MKEY) || {});
   const saveMeta = () => save(MKEY, meta);
+  // A run is read from its main save, or from the backup written every 30 s if the main one is missing or broken.
+  const valid = (r) => r && typeof r === 'object' && Number.isFinite(r.money) && Number.isFinite(r.time) && r.lv && typeof r.lv === 'object';
+  function loadRun(m) { const a = load(KEY(m)); if (valid(a)) return a; const b = load(KEY(m) + ':bak'); return valid(b) ? b : null; }
 
   // ---------- state ----------
   let S = null;                 // current run
   let running = false;          // clock ticks only while playing
   let adPause = false;
   let tab = 0, listKey = '';
-  const fx = { pA: -9, pB: -9, pC: -9, sold: -9, gold: null, pops: [], bits: [], shake: 0 };
+  const fx = { pA: -9, pB: -9, pC: -9, sold: -9, petT: -9, gold: null, pops: [], bits: [], coins: [], shake: 0 };
   const recent = [];            // money earned each second, last 10 s
+  let bakN = 0, combo = 0, comboT = -9;
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
   let secAcc = 0, secEarn = 0, saveAcc = 0, hintCool = 0, fullFor = 0, fullGoodsFor = 0, now = 0;
 
   // ---------- sound ----------
@@ -81,6 +86,7 @@
     buy() { [523, 659, 784].forEach((f, i) => tone(f, 0.12, { vol: 0.14, at: i * 0.05 })); },
     big() { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, { vol: 0.16, at: i * 0.07 })); },
     no() { tone(180, 0.15, { type: 'sawtooth', vol: 0.05, to: 120 }); },
+    pet() { tone(660, 0.12, { type: 'sine', vol: 0.12 }); tone(880, 0.18, { type: 'sine', vol: 0.12, at: 0.08 }); },
     gold() { [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.16, { vol: 0.1, at: i * 0.05, type: 'sine' })); },
     win() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, { vol: 0.18, at: i * 0.11 })); },
   };
@@ -121,7 +127,7 @@
     const d = X.derive(S, E);
     return { t: now, S, d, units: X.L(S, 'unit'), helpB: X.L(S, 'helpB'), helpC: X.L(S, 'helpC'), expand: X.L(S, 'expand'), menu: X.L(S, 'menu'),
       tier: T.tiers[Math.min(X.L(S, 'menu'), T.tiers.length - 1)], badges: [], raw: S.raw, goods: S.goods, capA: d.capA, capB: d.capB,
-      pA: now - fx.pA, pB: now - fx.pB, pC: now - fx.pC, sold: now - fx.sold, done: S.done, boost: S.boostT > 0, speed: X.L(S, 'speed') };
+      pA: now - fx.pA, pB: now - fx.pB, pC: now - fx.pC, sold: now - fx.sold, done: S.done, boost: S.boostT > 0, speed: X.L(S, 'speed'), pet: now - fx.petT, petReady: S.petCd <= 0 };
   }
 
   function draw() {
@@ -159,6 +165,11 @@
     }
     ctx.globalAlpha = 1;
     for (const b of fx.bits) { ctx.fillStyle = b.c; ctx.fillRect(b.x * view.dpr, b.y * view.dpr, b.s * view.dpr, b.s * view.dpr); }
+    for (const c of fx.coins) { if (c.t < 0) continue; const k = Math.min(1, c.t / c.life), e = k * k;
+      const x = c.x0 + (c.x1 - c.x0) * e, y = c.y0 + (c.y1 - c.y0) * e - Math.sin(k * Math.PI) * 60 * view.dpr, r = 5 * view.dpr;
+      ctx.beginPath(); ctx.arc(x, y, r + view.dpr, 0, 7); ctx.fillStyle = '#a86b00'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#ffd23f'; ctx.fill();
+      ctx.fillStyle = '#fff3b0'; ctx.fillRect(x - r / 2, y - r / 2, r / 2, r / 2); }
     function label(pos, text, full) {
       if (full) text += ' FULL';
       const [x, y] = toScreen(pos[0], pos[1]); const w = ctx.measureText(text).width + fs * 1.1, h = fs * 1.6;
@@ -182,6 +193,7 @@
     const x = (px * view.dpr - view.ox) / view.sc, y = (py * view.dpr - view.oy) / view.sc;
     if (fx.gold && Math.hypot(x - fx.gold.x, y - fx.gold.y) < 16) return catchGold();
     const inZ = (z) => x >= z[0] && x <= z[0] + z[2] && y >= z[1] && y <= z[1] + z[3];
+    if (T.pet && inZ(T.pet.zone)) return petIt();
     if (inZ(T.zones.c)) return act('C');
     if (inZ(T.zones.b)) return act('B');
     if (inZ(T.zones.a)) return act('A');
@@ -201,11 +213,29 @@
       fx.pA = now; SFX.tap('A'); pop(cx, cy, '+' + num(Math.max(1, Math.round(n))) + ' ' + T.names.rawIcon, '#fff'); }
     if (kind === 'B') { const n = X.tapB(S, E);
       if (!n) { pop(cx, cy, S.raw < 1 ? (T.names.needRaw || 'Nothing to work on') : (T.names.goodsFull || 'Shelf full!'), '#ff9aa5'); SFX.no(); return; }
-      fx.pB = now; SFX.tap('B'); pop(cx, cy, '+' + num(Math.max(1, Math.round(n))) + ' ' + T.names.goodsIcon, '#fff'); if (S.tut === 1) setTut(2); }
+      fx.pB = now; bumpCombo(); SFX.tap('B'); pop(cx, cy, '+' + num(Math.max(1, Math.round(n))) + ' ' + T.names.goodsIcon, '#fff'); if (S.tut === 1) setTut(2); }
     if (kind === 'C') { const m = X.tapC(S, E);
       if (!m) { pop(cx, cy, T.names.needGoods || 'Nothing to sell', '#ff9aa5'); SFX.no(); return; }
-      fx.pC = now; fx.sold = now; secEarn += m; SFX.tap('C'); if (Math.random() < 0.5) SFX.coin(); pop(cx, cy, '+' + money(m), '#ffe066');
+      bumpCombo(); const extra = m * Math.min(combo, 50) * 0.01; S.money += extra; S.earned += extra;
+      fx.pC = now; fx.sold = now; secEarn += m + extra; SFX.tap('C'); if (Math.random() < 0.5) SFX.coin(); pop(cx, cy, '+' + money(m + extra), '#ffe066');
+      flyCoins(z, Math.min(5, 1 + Math.floor(Math.log10(m + extra + 1))));
       if (S.tut === 2) setTut(3); }
+  }
+
+  function bumpCombo() { combo = now - comboT < 0.8 ? combo + 1 : 1; comboT = now; }
+  // Coins fly from a station to the money counter.
+  function flyCoins(z, n) {
+    if (reduceMotion) return;
+    const r = cv.getBoundingClientRect(), m = document.querySelector('.pill.money').getBoundingClientRect();
+    const [sx, sy] = toScreen(z[0] + z[2] / 2, z[1] + z[3] / 3);
+    for (let i = 0; i < n && fx.coins.length < 40; i++) fx.coins.push({ x0: sx + (Math.random() - 0.5) * 30 * view.dpr, y0: sy, x1: (m.left + m.width / 2 - r.left) * view.dpr, y1: (m.top + m.height / 2 - r.top) * view.dpr, t: -i * 0.06, life: 0.6 });
+  }
+  // ---------- the pet ----------
+  function petIt() {
+    const z = T.pet.zone; fx.petT = now; SFX.pet(); buzz(10);
+    pop(z[0] + z[2] / 2, z[1], '❤️', '#ff6f91');
+    if (S.petCd <= 0) { S.petCd = 40; if (!(S.boostT > 0 && S.boostM > 1.5)) { S.boostT = 15; S.boostM = 1.5; } pop(z[0] + z[2] / 2 + 20, z[1] - 6, T.names.petBoost, '#ffe066', true); }
+    if (!meta.petted) { meta.petted = 1; saveMeta(); }
   }
 
   // ---------- golden visitor ----------
@@ -219,12 +249,12 @@
     const inc = Math.max(rate(), X.income(S, E));
     if (inc > 2 && Math.random() < 0.5) { S.boostT = 25; S.boostM = 3; pop(gx, gy, T.names.boost || 'Rush! ×3 money', '#ffe066', true); }
     else { const m = Math.max(25, inc * 45, S.money * 0.04); X.step(S, 0, E); S.money += m; S.earned += m; secEarn += m; pop(gx, gy, '+' + money(m), '#ffe066', true); }
-    SFX.big(); const [x, y] = zoneCss([gx, gy, 0, 0]); burst(26, x, y, ['#ffe066', '#fff', '#ffb703']);
+    SFX.big(); buzz(25); const [x, y] = zoneCss([gx, gy, 0, 0]); burst(26, x, y, ['#ffe066', '#fff', '#ffb703']); flyCoins([gx, gy, 0, 0], 10);
     S.nextGold = 50 + Math.random() * 50;
   }
 
   // ---------- tutorial and guide ----------
-  let sayUntil = 0;
+  let sayUntil = 0, petHinted = false;
   function say(text, secs) { $('guideTx').innerHTML = text; $('guide').hidden = false; sayUntil = secs ? now + secs : Infinity; }
   function hush() { $('guide').hidden = true; sayUntil = 0; }
   const fill = (s) => s.replace('{goal}', T.up.goal.name).replace('{cost}', money(X.cost(S, 'goal', E)));
@@ -234,7 +264,7 @@
     else if (n === 1) say(L.tapB);
     else if (n === 2) say(L.tapC);
     else if (n === 3) { say(L.upgrade, 9); S.tutT = S.time; }
-    else if (n === 4) { if (S.mode === 'endless') say(L.endless, 8); else if (S.mode === 'hands') say(fill(L.hands), 8); else say(fill(L.goal), 9); }
+    else if (n === 4) { if (S.mode === 'endless') say(L.endless, 8); else if (S.mode === 'hands') say(fill(L.hands), 8); else if (S.mode === 'tiny') say(fill(L.tiny), 8); else say(fill(L.goal), 9); }
     else hush();
     listKey = '';
   }
@@ -280,7 +310,7 @@
     let name = t.name, icon = t.icon, desc = t.desc, eff = '';
     const nx = Object.assign({}, S, { lv: Object.assign({}, S.lv, { [u.id]: lv + 1 }) }), dn = X.derive(nx, E);
     switch (u.id) {
-      case 'unit': eff = `${lv} → ${lv + 1}`; break;
+      case 'unit': { const ms = X.milestone(lv); eff = `${lv} → ${lv + 1}` + (ms.next ? ` · ×2 at ${ms.next}` : ''); break; }
       case 'speed': eff = `${num(d.prod)} → ${num(dn.prod)}/s`; break;
       case 'capA': eff = `${num(d.capA)} → ${num(dn.capA)}`; break;
       case 'capB': eff = `${num(d.capB)} → ${num(dn.capB)}`; break;
@@ -333,8 +363,11 @@
   let holdTimer = 0, holdId = null;
   function tryBuy(id, quiet) {
     if (!running) return false;
-    const before = X.L(S, 'expand');
+    const before = X.L(S, 'expand'), msBefore = X.milestone(X.L(S, 'unit')).reached;
     if (!X.buy(S, id, E)) { if (!quiet) SFX.no(); return false; }
+    if (id === 'unit' && X.milestone(X.L(S, 'unit')).reached > msBefore) {
+      const z = T.zones.a; pop(z[0] + z[2] / 2, z[1] + 20, `${X.L(S, 'unit')} ${T.up.unit.short}! ×2`, '#7cffb2', true); SFX.big(); buzz(25);
+      const [bx, by] = zoneCss(z); burst(24, bx, by, ['#7cffb2', '#ffe066', '#fff']); }
     if (id === 'goal') { win(); return true; }
     if (id === 'expand' && X.L(S, 'expand') > before) { SFX.big(); fx.shake = 4; const r = cv.getBoundingClientRect(); burst(30, r.width / 2, r.height / 2, ['#ffe066', '#ff6f61', '#5ee08a', '#fff']); }
     else SFX.buy();
@@ -352,6 +385,38 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('list').addEventListener(ev, () => { holdId = null; clearTimeout(holdTimer); });
   $('list').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const el = e.target.closest('.card'); if (el) { e.preventDefault(); tryBuy(el.dataset.id); } } });
 
+  // ---------- next-goal chain: always a small goal in reach ----------
+  const QUESTS = [['unit', 3], ['helpB', 1], ['helpC', 1], ['earned', 500], ['unit', 10], ['menu', 2], ['speed', 2], ['earned', 5e3], ['expand', 1],
+    ['unit', 25], ['helpC', 5], ['menu', 4], ['earned', 1e5], ['expand', 2], ['unit', 50], ['menu', 6], ['earned', 2e6], ['expand', 3],
+    ['unit', 75], ['menu', 9], ['expand', 4], ['unit', 100], ['expand', 5]];
+  function quest(i) {
+    const md = X.MODES[S.mode], list = QUESTS.filter(([k]) => !(md.noHelpers && (k === 'helpB' || k === 'helpC')));
+    return i < list.length ? list[i] : ['earned', 1e8 * Math.pow(10, i - list.length)];
+  }
+  function questText([k, n]) {
+    const u = T.up;
+    if (k === 'unit') return `${u.unit.verb} ${n} ${u.unit.short}`;
+    if (k === 'helpB' || k === 'helpC') return n === 1 ? `Hire a ${u[k].name}` : `${u[k].name} level ${n}`;
+    if (k === 'earned') return `Earn ${money(n)} in total`;
+    if (k === 'menu') return `Unlock ${T.tiers[n]}`;
+    if (k === 'speed') return `${u.speed.name} level ${n}`;
+    if (k === 'expand') return `Build ${T.expand[n - 1].name}`;
+    return '';
+  }
+  const questHave = ([k, n]) => (k === 'earned' ? S.earned : X.L(S, k));
+  function questTick() {
+    if (S.tut < 3) { $('quest').style.visibility = 'hidden'; return; }
+    let q = quest(S.q || 0);
+    if (questHave(q) >= q[1]) {
+      const reward = Math.max(15, Math.round(Math.max(rate(), X.income(S, E)) * 30 + S.money * 0.02));
+      S.money += reward; S.earned += reward; S.q = (S.q || 0) + 1;
+      const z = T.zones.b; pop(z[0] + z[2] / 2, z[1] + 30, '🎯 +' + money(reward), '#ffe066', true); SFX.big(); buzz(20); flyCoins(z, 6);
+      toast('🎯 Done: ' + questText(q)); q = quest(S.q);
+    }
+    const have = questHave(q), txt = `🎯 ${questText(q)} · ${q[0] === 'earned' ? money(have) + ' / ' + money(q[1]) : Math.floor(have) + '/' + q[1]} · 🎁`;
+    const el = $('quest'); el.style.visibility = 'visible'; if (el.textContent !== txt) el.textContent = txt;
+  }
+
   // ---------- HUD ----------
   function rate() { return recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0; }
   function hud() {
@@ -361,7 +426,8 @@
     $('boost').hidden = !(S.boostT > 0); if (S.boostT > 0) $('boost').textContent = `×${S.boostM} ${Math.ceil(S.boostT)}s`;
     if (S.mode === 'endless') { $('goalName').textContent = T.names.endlessGoal || 'Endless shop'; $('goalCost').textContent = money(S.earned) + ' earned'; $('goalFill').style.width = '100%'; }
     else { const gc = X.cost(S, 'goal', E) === Infinity ? E.goal * X.MODES[S.mode].goalMul : X.cost(S, 'goal', E);
-      $('goalName').textContent = (S.mode === 'hands' ? '✋ ' : '🏁 ') + T.up.goal.name; $('goalCost').textContent = S.done ? 'Done!' : money(S.money) + ' / ' + money(gc);
+      $('goalName').textContent = ({ hands: '✋ ', tiny: '📦 ' }[S.mode] || '🏁 ') + T.up.goal.name; const inc = Math.max(rate(), X.income(S, E)), eta = inc > 0 ? (gc - S.money) / inc : Infinity;
+      $('goalCost').textContent = S.done ? 'Done!' : money(S.money) + ' / ' + money(gc) + (eta < 36000 && eta > 0 ? ' · ~' + clock(eta) : '');
       $('goalFill').style.width = (S.done ? 100 : Math.min(100, (S.money / gc) * 100)) + '%'; }
   }
 
@@ -369,6 +435,7 @@
   const MODE_INFO = () => [
     { id: 'classic', name: T.modes.classic, sub: `Reach ${T.up.goal.name} as fast as you can` },
     { id: 'hands', name: T.modes.hands, sub: 'No helpers. Every tap is yours' },
+    { id: 'tiny', name: T.modes.tiny, sub: 'Tiny storage. Plan every upgrade' },
     { id: 'endless', name: T.modes.endless, sub: 'No finish line, bigger expansions' },
   ];
   function openMenu() {
@@ -376,7 +443,7 @@
     running = false; Portal.playStop();
     $('mLogo').textContent = T.logo; $('mTitle').textContent = T.title; $('mSub').textContent = T.tagline;
     $('modes').innerHTML = MODE_INFO().map((m) => {
-      const run = load(KEY(m.id)), best = meta.best[m.id];
+      const run = loadRun(m.id), best = meta.best[m.id];
       const label = run && !run.done && run.time > 5 ? `Continue · ${clock(run.time)}` : 'Start';
       return `<button class="btn${m.id === (S ? S.mode : 'classic') ? ' main' : ''}" data-m="${m.id}">${m.name}: ${label}<small>${m.sub}${best ? ` · best ${clock(best)}` : ''}</small></button>`
         + (run && run.time > 5 && !run.done ? `<button class="btn ghost" data-new="${m.id}">Start ${m.name} over</button>` : '');
@@ -392,7 +459,7 @@
   async function startMode(m, fresh) {
     $('menu').hidden = true; $('end').hidden = true;
     if (S) save(KEY(S.mode), S);
-    const old = fresh ? null : load(KEY(m));
+    const old = fresh ? null : loadRun(m);
     if (fresh || !old || old.done) { if (S && S.time > 60) await Portal.midgame(); S = X.newState(m); save(KEY(m), S); }
     else S = Object.assign(X.newState(m), old);
     meta.last = m; saveMeta(); recent.length = 0; fx.gold = null; fx.pops = []; listKey = '';
@@ -450,7 +517,7 @@
   Portal.on('pause', () => { adPause = true; setVolumes(); });
   Portal.on('resume', () => { adPause = false; setVolumes(); });
   const persist = () => { if (S) { S.ts = Date.now(); save(KEY(S.mode), S); } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); } else if (S && running) { const old = load(KEY(S.mode)); if (old && (Date.now() - old.ts) / 1000 > 30) { running = false; welcomeBack(old); if ($('away').hidden) resume(); } } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); } else if (S && running) { const old = loadRun(S.mode); if (old && (Date.now() - old.ts) / 1000 > 30) { running = false; welcomeBack(old); if ($('away').hidden) resume(); } } });
   addEventListener('pagehide', persist);
 
   // ---------- main loop ----------
@@ -458,19 +525,24 @@
   function frame(ts) {
     const dt = Math.min(0.1, (ts - last) / 1000); last = ts; now += dt;
     if (running && !adPause && S) {
-      S.time += dt;
+      S.time += dt; if (S.petCd > 0) S.petCd -= dt;
       const got = X.step(S, dt, E); secEarn += got;
       if (got > 0 && now - fx.sold > 0.35) { fx.sold = now; const z = T.zones.c; if (Math.random() < 0.35) pop(z[0] + z[2] * 0.7, z[1] + 4, '+' + money(got * 6), '#ffe066'); }
       secAcc += dt; if (secAcc >= 1) { secAcc -= 1; recent.push(secEarn); secEarn = 0; if (recent.length > 10) recent.shift(); }
-      saveAcc += dt; if (saveAcc > 3) { saveAcc = 0; S.ts = Date.now(); save(KEY(S.mode), S); }
+      saveAcc += dt; if (saveAcc > 3) { saveAcc = 0; S.ts = Date.now(); save(KEY(S.mode), S); if (++bakN % 10 === 0) save(KEY(S.mode) + ':bak', S); }
       if (S.tut >= 5 && !S.done) { S.nextGold -= dt; if (S.nextGold <= 0 && !fx.gold) spawnGold(); }
       if (fx.gold) { fx.gold.ttl -= dt; if (fx.gold.ttl <= 0) { fx.gold = null; S.nextGold = 40 + Math.random() * 40; } }
       tutTick(dt);
-      if (Math.floor(now * 5) !== Math.floor((now - dt) * 5)) { hud(); renderList(); }
+      if (Math.floor(now * 5) !== Math.floor((now - dt) * 5)) { hud(); renderList(); questTick(); }
+      if (S.tut >= 5 && T.pet && !meta.petted && !petHinted && S.time > 75 && $('guide').hidden) { petHinted = true; say(T.guide.lines.pet, 6); }
     }
     for (const p of fx.pops) p.t += dt; fx.pops = fx.pops.filter((p) => p.t < p.life);
     for (const b of fx.bits) { b.x += b.vx; b.y += b.vy; b.vy += 0.35; b.life -= dt; } fx.bits = fx.bits.filter((b) => b.life > 0);
     if (fx.shake > 0) fx.shake = Math.max(0, fx.shake - dt * 10);
+    let landed = false; for (const c of fx.coins) { c.t += dt; if (c.t >= c.life) landed = true; } fx.coins = fx.coins.filter((c) => c.t < c.life);
+    if (landed) { const mp = document.querySelector('.pill.money'); mp.classList.remove('bump'); void mp.offsetWidth; mp.classList.add('bump'); }
+    const showCombo = combo >= 5 && now - comboT < 0.8, ce = $('combo');
+    if (ce.hidden === showCombo) ce.hidden = !showCombo; if (showCombo) { const t = '🔥 ×' + combo + ' +' + Math.min(combo, 50) + '%'; if (ce.textContent !== t) ce.textContent = t; }
     musicTick();
     if (S) draw();
     requestAnimationFrame(frame);
@@ -483,7 +555,7 @@
     meta = Object.assign(meta, load(MKEY) || {}); icons();
     Portal.loaded();
     const m = meta.last || 'classic';
-    const old = load(KEY(m));
+    const old = loadRun(m);
     if (old && !old.done) { S = Object.assign(X.newState(m), old); setTab(0); if (S.tut < 5) setTut(S.tut); welcomeBack(old); }
     else { S = X.newState(old && old.done ? m : 'classic'); setTab(0); setTut(0); }
     hud(); renderList(); resume();

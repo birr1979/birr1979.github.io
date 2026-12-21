@@ -26,6 +26,7 @@
   const MODES = {
     classic: { goalMul: 1, tapMul: 1 },
     hands: { goalMul: 0.0005, tapMul: 2, noHelpers: true },
+    tiny: { goalMul: 0.0012, tapMul: 1, capMul: 0.3 },
     endless: { goalMul: 0, tapMul: 1, endless: true },
   };
 
@@ -35,7 +36,7 @@
 
   function newState(m) {
     return { v: 1, mode: m || 'classic', money: 0, raw: 0, goods: 0, lv: {}, time: 0, earned: 0, taps: 0,
-      done: false, doneTime: 0, boostT: 0, boostM: 1, ts: Date.now(), tut: 0, nextGold: 35, seen: {} };
+      done: false, doneTime: 0, boostT: 0, boostM: 1, ts: Date.now(), tut: 0, nextGold: 35, seen: {}, q: 0, petCd: 0 };
   }
 
   function maxOf(S, u) {
@@ -54,6 +55,9 @@
     return u.cost(lv);
   }
 
+  // Every producer milestone doubles what the producers make.
+  const MILESTONES = [10, 25, 50, 75, 100];
+  function milestone(n) { let k = 0; while (k < MILESTONES.length && n >= MILESTONES[k]) k++; return { mult: Math.pow(2, k), next: MILESTONES[k] || null, reached: k }; }
   const helperRate = (lv) => (lv ? lv * Math.pow(1.12, lv) : 0);
 
   function derive(S, E) {
@@ -61,9 +65,9 @@
     const ex = L(S, 'expand'), expM = Math.pow(2, ex);
     return {
       expM,
-      prod: L(S, 'unit') * E.unitRate * (1 + 0.35 * L(S, 'speed')) * expM,
-      capA: Math.round(12 * Math.pow(1.8, L(S, 'capA')) * (1 + ex * 0.5)),
-      capB: Math.round(10 * Math.pow(1.8, L(S, 'capB')) * (1 + ex * 0.5)),
+      prod: L(S, 'unit') * E.unitRate * (1 + 0.35 * L(S, 'speed')) * expM * milestone(L(S, 'unit')).mult,
+      capA: Math.max(4, Math.round(12 * Math.pow(1.8, L(S, 'capA')) * (1 + ex * 0.5) * (md.capMul || 1))),
+      capB: Math.max(4, Math.round(10 * Math.pow(1.8, L(S, 'capB')) * (1 + ex * 0.5) * (md.capMul || 1))),
       batchB: (3 + 3 * L(S, 'tapB')) * (1 + ex) * md.tapMul,
       batchC: (3 + 3 * L(S, 'tapC')) * (1 + ex) * md.tapMul,
       rateB: helperRate(L(S, 'helpB')) * expM,
@@ -116,7 +120,7 @@
     return flow * d.price;
   }
 
-  const api = { DEF, UP, BY, MODES, conf, L, newState, maxOf, cost, derive, step, tapA, tapB, tapC, buy, income, helperRate };
+  const api = { DEF, UP, BY, MODES, MILESTONES, milestone, conf, L, newState, maxOf, cost, derive, step, tapA, tapB, tapC, buy, income, helperRate };
   root.IdleEcon = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

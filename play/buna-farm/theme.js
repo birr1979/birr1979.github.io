@@ -16,6 +16,16 @@
     for (let k = 0; k < ripe; k++) { const a = hash(i * 31 + k) * 6.28, r = 2 + hash(i * 17 + k) * 4;
       R(g, x + sway + Math.cos(a) * r, y - 10 + Math.sin(a) * r, 2, 2, k % 3 ? '#d7263d' : '#ff5470'); }
   }
+  // The goat: legend says goats found coffee first. Tap for a lucky bonus.
+  function goat(g, v, t) {
+    const happy = v.pet < 2, x = 38, y = 138, hop = happy ? Math.round(Math.abs(Math.sin(t * 9)) * 2) : 0, graze = !happy && Math.sin(t * 0.8) > 0.3 ? 3 : 0;
+    R(g, x + 1, y - 3, 1, 3, '#5a4a3a'); R(g, x + 3, y - 3, 1, 3, '#5a4a3a'); R(g, x + 7, y - 3, 1, 3, '#5a4a3a'); R(g, x + 9, y - 3, 1, 3, '#5a4a3a');
+    R(g, x, y - 8 - hop, 11, 5, '#f4efe6'); R(g, x + 3, y - 8 - hop, 4, 3, '#8b6a4e');
+    R(g, x + 10, y - 12 - hop + graze, 5, 5, '#f4efe6'); R(g, x + 10, y - 14 - hop + graze, 1, 2, '#6b5a4a'); R(g, x + 13, y - 14 - hop + graze, 1, 2, '#6b5a4a');
+    R(g, x + 13, y - 10 - hop + graze, 1, 1, '#1b1b1b'); R(g, x + 12, y - 7 - hop + graze, 2, 2, '#d8d0c0');
+    R(g, x - 2, y - 9 - hop, 2, 2, '#f4efe6');
+    if (v.petReady && !happy && Math.floor(t * 2) % 2) sparkle(g, x + 18, y - 16, 1, '#ffe066');
+  }
   function cup(g, x, y) { R(g, x, y, 3, 2, '#ffffff'); R(g, x, y + 2, 3, 1, '#e7dccb'); }
 
   window.THEME = {
@@ -24,11 +34,11 @@
     cur: ' Br', curAfter: true,
     colors: { bg: '#22160f', panel: '#3a2618', card: '#553722', edge: '#1a0f08', accent: '#ffc145', accent2: '#d7263d', text: '#fff6e8', muted: '#e6cfae', ink: '#2a1a10' },
     edge: ['#ffb88c', '#3e7d3a'],
-    names: { rawIcon: '🍒', goodsIcon: '☕', needRaw: 'Pick cherries first', goodsFull: 'Tray is full!', needGoods: 'No coffee ready', rawFull: 'Basket full!', boost: 'Market day! ×3', endlessGoal: '♾️ Endless farm' },
+    names: { rawIcon: '🍒', goodsIcon: '☕', needRaw: 'Pick cherries first', goodsFull: 'Tray is full!', needGoods: 'No coffee ready', rawFull: 'Basket full!', boost: 'Market day! ×3', petBoost: 'Happy goat! ×1.5', endlessGoal: '♾️ Endless farm' },
     tabs: ['Farm', 'Roast', 'Serve', 'Grow'],
-    modes: { classic: 'Classic', hands: 'Hands only', endless: 'Endless' },
+    modes: { classic: 'Classic', hands: 'Hands only', tiny: 'Small plot', endless: 'Endless' },
     up: {
-      unit: { icon: '🌱', name: 'Plant a coffee bush', short: 'bushes', desc: 'Grows red cherries on its own' },
+      unit: { icon: '🌱', name: 'Plant a coffee bush', short: 'bushes', verb: 'Plant', desc: 'Grows red cherries on its own' },
       speed: { icon: '💧', name: 'Better watering', desc: 'Bushes grow faster' },
       capA: { icon: '🧺', name: 'Bigger basket', desc: 'Holds more cherries' },
       tapB: { icon: '🔥', name: 'Wider roasting pan', desc: 'Roast more per tap' },
@@ -62,6 +72,8 @@
       goal: 'Your goal: open <b>{goal}</b> for <b>{cost}</b>. The clock is running!',
       hands: 'Hands only: no helpers allowed. Reach <b>{goal}</b> for <b>{cost}</b>!',
       endless: 'Endless: no finish line. Grow the biggest farm you can!',
+      tiny: 'Small plot: the basket and rekebot hold very little. Reach <b>{goal}</b> for <b>{cost}</b>!',
+      pet: 'Psst! Tap <b>the goat</b>. Goats found coffee first, so they say. A happy goat brings luck.',
       fullA: 'The basket is <b>FULL</b>. Tap the fire or hire a <b>Roaster</b>.',
       fullB: 'The rekebot is <b>FULL</b>. Tap the guests or hire a <b>Host</b>.',
       gold: 'A <b>golden cherry</b>! Tap it quickly for a bonus.',
@@ -72,6 +84,7 @@
     zones: { a: [2, 58, 88, 82], b: [92, 52, 88, 88], c: [0, 142, 180, 58] },
     labels: { raw: [44, 146], goods: [136, 146] },
     goldArea: [20, 44, 140, 90],
+    pet: { zone: [34, 118, 26, 22] },
 
     draw(g, v) {
       const t = v.t;
@@ -96,6 +109,7 @@
       if (v.units === 0) { R(g, 30, 100, 24, 6, '#6b4a2b'); text(g, 'PLANT', 42, 88, '#3e5f2c'); }
       if (v.units > 10) v.badges.push([46, 108, '🌳 ×' + v.units]);
       if (v.pA < 0.4) for (let k = 0; k < 4; k++) { const q = v.pA / 0.4; R(g, 40 + k * 8 - q * 24, 110 + q * 16 - Math.sin(q * 3.14) * 8, 2, 2, '#d7263d'); }
+      goat(g, v, t);
       // basket of cherries
       R(g, 6, 124, 26, 12, '#c8913a'); for (let x = 6; x < 32; x += 3) R(g, x, 124, 1, 12, '#a8742a'); R(g, 6, 129, 26, 1, '#a8742a'); R(g, 5, 123, 28, 2, '#8a5a24');
       const fb = v.capA ? Math.min(1, v.raw / v.capA) : 0;
