@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Buna Farm</title>
+  <meta name="description" content="Buna Farm: a cozy idle coffee game. Plant coffee on the hills, roast it over the fire and pour buna for the village. Race the clock to open the Grand Buna House.">
+  <meta name="theme-color" content="#22160f">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui.css">
+  <script>window.GAME_PORTAL = 'none'; window.PORTAL_ADS = false; </script>
+</head>
+<body>
+  <div id="app">
+    <div id="stage">
+      <canvas id="scene" aria-label="Buna Farm scene: tap the stations"></canvas>
+      <div id="hud">
+        <span class="pill money"><b id="money">0</b></span>
+        <span class="row"><span class="pill rate" id="rate">+0/s</span>
+        <span class="pill time" id="clock">0:00</span>
+        <span class="pill boost" id="boost" hidden></span></span>
+      </div>
+      <div id="icons">
+        <button id="musicBtn" class="ib" aria-label="Music on/off">♪</button>
+        <button id="muteBtn" class="ib" aria-label="Sound on/off">🔊</button>
+        <button id="menuBtn" class="ib" aria-label="Menu">☰</button>
+      </div>
+      <div id="guide" hidden><span class="av" id="guideAv"></span><span id="guideTx"></span></div>
+    </div>
+    <div id="panel">
+      <div id="goal"><div class="gtx"><span id="goalName"></span><b id="goalCost"></b></div><div class="bar"><i id="goalFill"></i></div></div>
+      <div id="tabs" role="tablist"></div>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <section id="menu" class="ov" hidden>
+    <div class="box">
+      <div class="logo" id="mLogo"></div>
+      <h1 id="mTitle"></h1>
+      <p class="sub" id="mSub"></p>
+      <div class="modes" id="modes"></div>
+      <p class="foot">Tap the stations, buy upgrades, hire helpers. Your progress saves on its own.</p>
+    </div>
+  </section>
+
+  <section id="end" class="ov" hidden>
+    <div class="box">
+      <div class="logo big">🏆</div>
+      <h1 id="eTitle"></h1>
+      <p class="sub" id="eSub"></p>
+      <div class="stats" id="eStats"></div>
+      <div class="btns">
+        <button class="btn" id="eShare">Share my time</button>
+        <button class="btn main" id="eAgain">New run</button>
+        <button class="btn" id="eMenu">Other modes</button>
+        <button class="btn ghost" id="eKeep">Keep playing this shop</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="away" class="ov" hidden>
+    <div class="box">
+      <div class="logo big" id="aIcon"></div>
+      <h1>Welcome back!</h1>
+      <p class="sub" id="aSub"></p>
+      <div class="btns">
+        <button class="btn main" id="aOk">Collect</button>
+        <button class="btn" id="aDouble" hidden>▶ Watch an ad: collect ×2</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" hidden></div>
+
+  <script src="portal.js"></script>
+  <script src="econ.js"></script>
+  <script src="pix.js"></script>
+  <script src="theme.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
