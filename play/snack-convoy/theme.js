@@ -19,6 +19,26 @@
     const wag = Math.sin(t * (happy ? 30 : 4)) > 0; R(g, x - 3, y - (wag ? 9 : 6) - bob, 3, 2, '#c68642');
     if (v.petReady && !happy && Math.floor(t * 2) % 2) sparkle(g, x + 18, y - 14, 1, '#ffe066');
   }
+  // Convoy trucks parked on the far road (one per expansion) and the HQ tower once the goal is bought.
+  const SLOTS = [2, 29, 56, 142], TRUCK_C = ['#ff6f61', '#5ee08a', '#7cc7ff', '#b388eb', '#ffcf3f'];
+  const arrived = []; let firstFrame = true;
+  function miniTruck(g, x, y, c, moving, t) {
+    const b = moving ? Math.round(Math.abs(Math.sin(t * 14))) : 0, top = y - 15 - b;
+    R(g, x, top, 20, 12, c); R(g, x + 20, top + 4, 6, 8, c); R(g, x - 1, top, 1, 12, '#2b2140'); R(g, x, top - 1, 20, 1, '#2b2140');
+    R(g, x + 21, top + 5, 4, 3, '#cfefff'); R(g, x + 3, top + 3, 13, 6, '#3b2a22');
+    for (let i = 0; i < 4; i++) R(g, x + 2 + i * 4, top + 1, 4, 2, i % 2 ? '#ffffff' : '#ff5a5f');
+    if (!moving) for (let i = 0; i < 3; i++) R(g, x + 5 + i * 4, top + 7, 2, 2, '#f4a340');
+    R(g, x, top + 12, 26, 1, '#2b2140');
+    disc(g, x + 6, y - 2, 2, '#1f1f24'); disc(g, x + 21, y - 2, 2, '#1f1f24');
+  }
+  function hq(g, t) { // between the money pills and the top-right buttons
+    const x = 64;
+    R(g, x, 16, 36, 42, '#34435e'); R(g, x, 16, 2, 42, '#283550');
+    for (let y = 26; y < 54; y += 6) for (let wx = x + 4; wx < x + 34; wx += 5) R(g, wx, y, 3, 3, hash(wx * 7 + y + Math.floor(t)) > 0.3 ? '#ffe680' : '#5b6d8f');
+    R(g, x + 2, 17, 32, 8, '#ff6f61'); text(g, 'SNACK HQ', x + 18, 19, '#ffffff');
+    R(g, x + 17, 6, 1, 10, '#dddddd'); R(g, x + 18, 6, 6, 4, Math.sin(t * 5) > 0 ? '#ffcf3f' : '#ffb703');
+    if (Math.floor(t * 2) % 2) sparkle(g, x - 4, 20, 1, '#ffe066'); else sparkle(g, x + 40, 28, 1, '#ffe066');
+  }
   function food(g, x, y, k) { // a little burger box
     R(g, x, y + 1, 5, 3, '#f4a340'); R(g, x, y + 2, 5, 1, k % 2 ? '#5ee08a' : '#6b3a1f'); R(g, x + 1, y, 3, 1, '#f4a340');
   }
@@ -94,9 +114,18 @@
         x += w + 1; }
       // far road with the rest of the convoy
       R(g, 0, 56, 180, 7, '#6b7480'); for (let x = 0; x < 180; x += 10) R(g, x + ((t * 6) % 10), 59, 4, 1, '#c9d1da');
-      for (let i = 0; i < v.expand; i++) { const dir = i % 2 ? 1 : -1, x = ((((t * (10 + i * 3) * dir + i * 53) % 210) + 210) % 210) - 15;
-        const c = ['#ffcf3f', '#ff6f61', '#5ee08a', '#7cc7ff', '#b388eb'][i % 5];
+      if (v.done) hq(g, t);
+      // the convoy: the first trucks park on the far road (driving in when bought), the rest cruise past
+      if (v.expand < arrived.length) arrived.length = v.expand;
+      const parked = Math.min(v.expand, SLOTS.length);
+      for (let i = 0; i < parked; i++) { if (arrived[i] === undefined) arrived[i] = firstFrame ? -99 : t;
+        const k = Math.min(1, (t - arrived[i]) / 2.2), e = 1 - Math.pow(1 - k, 3), from = SLOTS[i] < 90 ? -34 : 184;
+        miniTruck(g, Math.round(from + (SLOTS[i] - from) * e), 61, TRUCK_C[i % TRUCK_C.length], k < 1, t);
+        if (k < 1) for (let j = 0; j < 3; j++) sparkle(g, SLOTS[i] + 4 + j * 9, 40 - (j % 2) * 3, 1, '#ffe066'); }
+      for (let i = parked; i < v.expand; i++) { const dir = i % 2 ? 1 : -1, x = ((((t * (10 + i * 3) * dir + i * 53) % 210) + 210) % 210) - 15;
+        const c = TRUCK_C[i % TRUCK_C.length];
         R(g, x, 54, 14, 6, c); R(g, x + (dir > 0 ? 10 : 0), 55, 4, 2, '#cfefff'); R(g, x + 2, 60, 3, 2, '#222'); R(g, x + 10, 60, 3, 2, '#222'); }
+      firstFrame = false;
       // plaza
       R(g, 0, 63, 180, 79, '#e6d6b8');
       for (let y = 66; y < 140; y += 8) R(g, 0, y, 180, 1, '#d8c6a4');

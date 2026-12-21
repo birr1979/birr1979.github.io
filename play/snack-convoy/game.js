@@ -38,7 +38,7 @@
   const fx = { pA: -9, pB: -9, pC: -9, sold: -9, petT: -9, gold: null, pops: [], bits: [], coins: [], shake: 0 };
   const recent = [];            // money earned each second, last 10 s
   let bakN = 0, combo = 0, comboT = -9;
-  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
+  const buzz = (ms) => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
   let secAcc = 0, secEarn = 0, saveAcc = 0, hintCool = 0, fullFor = 0, fullGoodsFor = 0, now = 0;
 
   // ---------- sound ----------
@@ -369,7 +369,7 @@
       const z = T.zones.a; pop(z[0] + z[2] / 2, z[1] + 20, `${X.L(S, 'unit')} ${T.up.unit.short}! ×2`, '#7cffb2', true); SFX.big(); buzz(25);
       const [bx, by] = zoneCss(z); burst(24, bx, by, ['#7cffb2', '#ffe066', '#fff']); }
     if (id === 'goal') { win(); return true; }
-    if (id === 'expand' && X.L(S, 'expand') > before) { SFX.big(); fx.shake = 4; const r = cv.getBoundingClientRect(); burst(30, r.width / 2, r.height / 2, ['#ffe066', '#ff6f61', '#5ee08a', '#fff']); }
+    if (id === 'expand' && X.L(S, 'expand') > before) { if (S.tut >= 5) hush(); SFX.big(); fx.shake = 4; const r = cv.getBoundingClientRect(); burst(30, r.width / 2, r.height / 2, ['#ffe066', '#ff6f61', '#5ee08a', '#fff']); }
     else SFX.buy();
     if (S.tut === 3 && id !== 'unit') setTut(4);
     renderList(); save(KEY(S.mode), S);
@@ -444,9 +444,10 @@
     $('mLogo').textContent = T.logo; $('mTitle').textContent = T.title; $('mSub').textContent = T.tagline;
     $('modes').innerHTML = MODE_INFO().map((m) => {
       const run = loadRun(m.id), best = meta.best[m.id];
-      const label = run && !run.done && run.time > 5 ? `Continue · ${clock(run.time)}` : 'Start';
+      const label = run && !run.done && run.time > 5 ? `Continue · ${clock(run.time)}` : run && run.done ? 'New run' : 'Start';
       return `<button class="btn${m.id === (S ? S.mode : 'classic') ? ' main' : ''}" data-m="${m.id}">${m.name}: ${label}<small>${m.sub}${best ? ` · best ${clock(best)}` : ''}</small></button>`
-        + (run && run.time > 5 && !run.done ? `<button class="btn ghost" data-new="${m.id}">Start ${m.name} over</button>` : '');
+        + (run && run.time > 5 && !run.done ? `<button class="btn ghost" data-new="${m.id}">Start ${m.name} over</button>` : '')
+        + (run && run.done ? `<button class="btn ghost" data-keep="${m.id}">Visit your finished ${T.up.goal.name}</button>` : '');
     }).join('') + (S ? '<button class="btn ghost" data-close="1">Back</button>' : '');
     $('menu').hidden = false;
   }
@@ -454,13 +455,14 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.close) { $('menu').hidden = true; resume(); return; }
     if (b.dataset.new) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to reset this shop'; return; } startMode(b.dataset.new, true); return; }
+    if (b.dataset.keep) { startMode(b.dataset.keep, false, true); return; }
     startMode(b.dataset.m, false);
   });
-  async function startMode(m, fresh) {
+  async function startMode(m, fresh, keep) {
     $('menu').hidden = true; $('end').hidden = true;
     if (S) save(KEY(S.mode), S);
     const old = fresh ? null : loadRun(m);
-    if (fresh || !old || old.done) { if (S && S.time > 60) await Portal.midgame(); S = X.newState(m); save(KEY(m), S); }
+    if (fresh || !old || (old.done && !keep)) { if (S && S.time > 60) await Portal.midgame(); S = X.newState(m); save(KEY(m), S); }
     else S = Object.assign(X.newState(m), old);
     meta.last = m; saveMeta(); recent.length = 0; fx.gold = null; fx.pops = []; listKey = '';
     hush(); setTab(0);
@@ -494,7 +496,7 @@
   let awayGain = 0;
   function welcomeBack(old) {
     const away = Math.min(7200, (Date.now() - (old.ts || Date.now())) / 1000);
-    if (away < 30 || S.done) return;
+    if (away < 30) return;
     const before = S.earned; for (let i = 0; i < away; i += 1) X.step(S, 1, E);
     const gained = S.earned - before;
     if (gained <= 0) return;
@@ -530,7 +532,7 @@
       if (got > 0 && now - fx.sold > 0.35) { fx.sold = now; const z = T.zones.c; if (Math.random() < 0.35) pop(z[0] + z[2] * 0.7, z[1] + 4, '+' + money(got * 6), '#ffe066'); }
       secAcc += dt; if (secAcc >= 1) { secAcc -= 1; recent.push(secEarn); secEarn = 0; if (recent.length > 10) recent.shift(); }
       saveAcc += dt; if (saveAcc > 3) { saveAcc = 0; S.ts = Date.now(); save(KEY(S.mode), S); if (++bakN % 10 === 0) save(KEY(S.mode) + ':bak', S); }
-      if (S.tut >= 5 && !S.done) { S.nextGold -= dt; if (S.nextGold <= 0 && !fx.gold) spawnGold(); }
+      if (S.tut >= 5) { S.nextGold -= dt; if (S.nextGold <= 0 && !fx.gold) spawnGold(); }
       if (fx.gold) { fx.gold.ttl -= dt; if (fx.gold.ttl <= 0) { fx.gold = null; S.nextGold = 40 + Math.random() * 40; } }
       tutTick(dt);
       if (Math.floor(now * 5) !== Math.floor((now - dt) * 5)) { hud(); renderList(); questTick(); }
@@ -556,8 +558,8 @@
     Portal.loaded();
     const m = meta.last || 'classic';
     const old = loadRun(m);
-    if (old && !old.done) { S = Object.assign(X.newState(m), old); setTab(0); if (S.tut < 5) setTut(S.tut); welcomeBack(old); }
-    else { S = X.newState(old && old.done ? m : 'classic'); setTab(0); setTut(0); }
+    if (old) { S = Object.assign(X.newState(m), old); setTab(0); if (S.tut < 5) setTut(S.tut); welcomeBack(old); }
+    else { S = X.newState('classic'); setTab(0); setTut(0); }
     hud(); renderList(); resume();
     requestAnimationFrame((t) => { last = t; frame(t); });
   })();

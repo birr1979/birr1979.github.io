@@ -28,6 +28,24 @@
   }
   function cup(g, x, y) { R(g, x, y, 3, 2, '#ffffff'); R(g, x, y + 2, 3, 1, '#e7dccb'); }
 
+  // The farm grows: a round hut with a straw roof on the far hills for each expansion,
+  // and the Grand Buna House once the goal is bought.
+  const HOUSES = [[10, 52], [28, 47], [46, 52], [132, 49], [152, 46], [170, 52], [66, 50], [84, 47], [102, 51], [118, 46]];
+  const arrived = []; let firstFrame = true;
+  function hut(g, x, y, i) {
+    R(g, x - 5, y - 6, 11, 7, ['#f1e3c6', '#e8d2a8', '#f6ead2'][i % 3]); R(g, x - 5, y - 3, 11, 1, '#c1272d');
+    R(g, x - 7, y - 9, 15, 3, '#b8893a'); R(g, x - 5, y - 11, 11, 2, '#c99a48'); R(g, x - 2, y - 13, 5, 2, '#d8aa55'); R(g, x, y - 15, 1, 2, '#6b4a2b');
+    R(g, x - 1, y - 3, 3, 4, '#5a3a1e');
+  }
+  function grandHouse(g, t) {
+    const x = 88, y = 58;
+    R(g, x - 22, y - 16, 44, 16, '#f6ead2'); R(g, x - 22, y - 10, 44, 2, '#078930'); R(g, x - 22, y - 8, 44, 2, '#fcdd09'); R(g, x - 22, y - 6, 44, 2, '#da121a');
+    R(g, x - 26, y - 22, 52, 6, '#b8893a'); R(g, x - 20, y - 27, 40, 5, '#c99a48'); R(g, x - 12, y - 31, 24, 4, '#d8aa55'); R(g, x - 1, y - 36, 2, 5, '#6b4a2b');
+    R(g, x - 3, y - 6, 6, 6, '#5a3a1e'); R(g, x - 15, y - 14, 5, 4, '#ffd27a'); R(g, x + 10, y - 14, 5, 4, '#ffd27a');
+    for (let i = 0; i < 3; i++) { const k = (t * 0.5 + i / 3) % 1; R(g, x + 6 + Math.sin(t * 2 + i) * 2, y - 36 - k * 12, 2, 2, `rgba(255,255,255,${0.7 - k * 0.7})`); }
+    if (Math.floor(t * 2) % 2) sparkle(g, x - 28, y - 26, 1, '#fff3a0'); else sparkle(g, x + 28, y - 20, 1, '#fff3a0');
+  }
+
   window.THEME = {
     id: 'buna-farm', title: 'Buna Farm', logo: '☕',
     tagline: 'Grow coffee on the hills, roast it over the fire and pour buna for the whole village.',
@@ -96,8 +114,14 @@
       for (let x = 0; x < 180; x++) { const h1 = 22 + Math.sin(x * 0.045) * 9 + Math.sin(x * 0.13 + 1) * 4; R(g, x, 64 - h1, 1, h1, '#9db58f'); }
       for (let x = 0; x < 180; x++) { const h2 = 12 + Math.sin(x * 0.06 + 2) * 6 + Math.sin(x * 0.2) * 2; R(g, x, 66 - h2, 1, h2, '#7aa06c'); }
       // the farm grows: little houses on the far hills
-      for (let i = 0; i < v.expand; i++) { const x = 14 + i * 17 + (i % 2) * 5, y = 48 + (i % 3) * 3;
-        R(g, x, y, 7, 5, '#c9a26b'); R(g, x - 1, y - 3, 9, 3, '#8c6a3c'); R(g, x + 3, y + 2, 2, 3, '#4a3018'); }
+      if (v.expand < arrived.length) arrived.length = v.expand;
+      for (let i = 0; i < v.expand; i++) { if (arrived[i] === undefined) arrived[i] = firstFrame ? -99 : t;
+        const [x, y] = HOUSES[i % HOUSES.length], k = Math.min(1, (t - arrived[i]) / 1.2), rise = Math.round((1 - k) * 10);
+        if (i >= HOUSES.length) continue;
+        hut(g, x, y + rise, i);
+        if (k < 1) for (let j = 0; j < 3; j++) sparkle(g, x - 4 + j * 8, y - 12 - (j % 2) * 3, 1, '#fff3a0'); }
+      if (v.done) grandHouse(g, t);
+      firstFrame = false;
       // terraced field
       R(g, 0, 60, 180, 82, '#86b46a');
       for (let y = 66; y < 140; y += 11) { R(g, 0, y, 180, 2, '#729f58'); R(g, 0, y + 2, 180, 1, '#9cc77e'); }
