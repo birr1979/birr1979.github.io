@@ -115,6 +115,15 @@
       // far road with the rest of the convoy
       R(g, 0, 56, 180, 7, '#6b7480'); for (let x = 0; x < 180; x += 10) R(g, x + ((t * 6) % 10), 59, 4, 1, '#c9d1da');
       if (v.done) hq(g, t);
+      // plaza
+      R(g, 0, 63, 180, 79, '#e6d6b8');
+      for (let y = 66; y < 140; y += 8) R(g, 0, y, 180, 1, '#d8c6a4');
+      for (let y = 66, r = 0; y < 140; y += 8, r++) for (let x = (r % 2) * 8; x < 180; x += 16) R(g, x, y, 1, 8, '#d8c6a4');
+
+      R(g, 0, 136, 180, 6, '#bfb3a0'); R(g, 0, 141, 180, 2, '#8e8473');
+      R(g, 0, 143, 180, 57, '#4a4f5a');
+      for (let x = 0; x < 180; x += 16) R(g, x + 4, 190, 8, 2, '#e9e3d0');
+      v.snap(); // background done: its edge columns fill wide screens
       // the convoy: the first trucks park on the far road (driving in when bought), the rest cruise past
       if (v.expand < arrived.length) arrived.length = v.expand;
       const parked = Math.min(v.expand, SLOTS.length);
@@ -126,11 +135,6 @@
         const c = TRUCK_C[i % TRUCK_C.length];
         R(g, x, 54, 14, 6, c); R(g, x + (dir > 0 ? 10 : 0), 55, 4, 2, '#cfefff'); R(g, x + 2, 60, 3, 2, '#222'); R(g, x + 10, 60, 3, 2, '#222'); }
       firstFrame = false;
-      // plaza
-      R(g, 0, 63, 180, 79, '#e6d6b8');
-      for (let y = 66; y < 140; y += 8) R(g, 0, y, 180, 1, '#d8c6a4');
-      for (let y = 66, r = 0; y < 140; y += 8, r++) for (let x = (r % 2) * 8; x < 180; x += 16) R(g, x, y, 1, 8, '#d8c6a4');
-
       // prep tent (A)
       const ap = v.pA < 0.25;
       R(g, 6, 66, 2, 70, '#7a5230'); R(g, 70, 66, 2, 70, '#7a5230');
@@ -175,9 +179,6 @@
       for (const wx of [100, 158]) { disc(g, wx, 127, 6, '#1f1f24'); disc(g, wx, 127, 2, '#9aa3ad'); }
 
       // street (C)
-      R(g, 0, 136, 180, 6, '#bfb3a0'); R(g, 0, 141, 180, 2, '#8e8473');
-      R(g, 0, 143, 180, 57, '#4a4f5a');
-      for (let x = 0; x < 180; x += 16) R(g, x + 4, 190, 8, 2, '#e9e3d0');
       // queue
       if (v.sold < lastSold && v.sold < 0.05) { leaving.push({ id: served, t0: t }); served++; slideT = t; }
       lastSold = v.sold;

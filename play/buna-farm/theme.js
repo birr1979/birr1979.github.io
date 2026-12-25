@@ -113,6 +113,13 @@
       cloud(g, ((t * 2) % 230) - 30, 12, '#fff4ea'); cloud(g, ((t * 1.4 + 120) % 230) - 30, 22, '#ffeede');
       for (let x = 0; x < 180; x++) { const h1 = 22 + Math.sin(x * 0.045) * 9 + Math.sin(x * 0.13 + 1) * 4; R(g, x, 64 - h1, 1, h1, '#9db58f'); }
       for (let x = 0; x < 180; x++) { const h2 = 12 + Math.sin(x * 0.06 + 2) * 6 + Math.sin(x * 0.2) * 2; R(g, x, 66 - h2, 1, h2, '#7aa06c'); }
+      // terraced field
+      R(g, 0, 60, 180, 82, '#86b46a');
+      for (let y = 66; y < 140; y += 11) { R(g, 0, y, 180, 2, '#729f58'); R(g, 0, y + 2, 180, 1, '#9cc77e'); }
+
+      R(g, 0, 140, 180, 60, '#3f8f3a');
+      for (let i = 0; i < 90; i++) R(g, 1 + hash(i * 3) * 177, 141 + hash(i * 7) * 58, 1, 2, i % 2 ? '#5fb85a' : '#2f7a2c');
+      v.snap(); // background done: its edge columns fill wide screens
       // the farm grows: little houses on the far hills
       if (v.expand < arrived.length) arrived.length = v.expand;
       for (let i = 0; i < v.expand; i++) { if (arrived[i] === undefined) arrived[i] = firstFrame ? -99 : t;
@@ -122,10 +129,6 @@
         if (k < 1) for (let j = 0; j < 3; j++) sparkle(g, x - 4 + j * 8, y - 12 - (j % 2) * 3, 1, '#fff3a0'); }
       if (v.done) grandHouse(g, t);
       firstFrame = false;
-      // terraced field
-      R(g, 0, 60, 180, 82, '#86b46a');
-      for (let y = 66; y < 140; y += 11) { R(g, 0, y, 180, 2, '#729f58'); R(g, 0, y + 2, 180, 1, '#9cc77e'); }
-
       // coffee bushes (A)
       const n = Math.min(v.units, 10), ripe = 2 + Math.round((v.capA ? v.raw / v.capA : 0) * 8);
       const at = (i) => (i < 5 ? [12 + i * 16, 96] : [20 + (i - 5) * 16, 118]);
@@ -161,8 +164,6 @@
       R(g, 144, 128, 5, 7, '#2a1a10'); R(g, 145, 125, 3, 3, '#2a1a10'); R(g, 149, 129, 2, 1, '#2a1a10');
 
       // guests on fresh grass (C)
-      R(g, 0, 140, 180, 60, '#3f8f3a');
-      for (let i = 0; i < 90; i++) R(g, hash(i * 3) * 180, 141 + hash(i * 7) * 58, 1, 2, i % 2 ? '#5fb85a' : '#2f7a2c');
       // popcorn and incense
       R(g, 6, 158, 12, 5, '#c0392b'); for (let i = 0; i < 6; i++) R(g, 7 + i * 2, 156 - (i % 2), 2, 2, '#fff8e1');
       R(g, 166, 160, 6, 4, '#8a5a2e'); for (let i = 0; i < 5; i++) { const k = (t * 0.5 + i / 5) % 1; R(g, 168 + Math.sin(t * 2 + k * 8) * 3, 158 - k * 16, 1, 2, `rgba(240,240,240,${0.7 - k * 0.7})`); }

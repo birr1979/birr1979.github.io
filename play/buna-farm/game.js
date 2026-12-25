@@ -112,6 +112,9 @@
   // ---------- scene drawing ----------
   const cv = $('scene'), ctx = cv.getContext('2d');
   const lo = document.createElement('canvas'); lo.width = SW; lo.height = SH; const g = lo.getContext('2d');
+  // The left and right edge columns of the background only (no people or huts), used to fill wide screens.
+  const edgeCv = document.createElement('canvas'); edgeCv.width = 2; edgeCv.height = SH; const eg = edgeCv.getContext('2d'); let snapped = false;
+  function snap() { eg.clearRect(0, 0, 2, SH); eg.drawImage(lo, 0, 0, 1, SH, 0, 0, 1, SH); eg.drawImage(lo, SW - 1, 0, 1, SH, 1, 0, 1, SH); snapped = true; }
   let view = { sc: 1, ox: 0, oy: 0, dpr: 1 };
   function resize() {
     const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -127,12 +130,12 @@
     const d = X.derive(S, E);
     return { t: now, S, d, units: X.L(S, 'unit'), helpB: X.L(S, 'helpB'), helpC: X.L(S, 'helpC'), expand: X.L(S, 'expand'), menu: X.L(S, 'menu'),
       tier: T.tiers[Math.min(X.L(S, 'menu'), T.tiers.length - 1)], badges: [], raw: S.raw, goods: S.goods, capA: d.capA, capB: d.capB,
-      pA: now - fx.pA, pB: now - fx.pB, pC: now - fx.pC, sold: now - fx.sold, done: S.done, boost: S.boostT > 0, speed: X.L(S, 'speed'), pet: now - fx.petT, petReady: S.petCd <= 0 };
+      pA: now - fx.pA, pB: now - fx.pB, pC: now - fx.pC, sold: now - fx.sold, done: S.done, boost: S.boostT > 0, speed: X.L(S, 'speed'), pet: now - fx.petT, petReady: S.petCd <= 0, snap };
   }
 
   function draw() {
     const v = V();
-    g.clearRect(0, 0, SW, SH);
+    g.clearRect(0, 0, SW, SH); snapped = false;
     T.draw(g, v);
     if (fx.gold) T.drawGold(g, fx.gold.x, fx.gold.y, now, fx.gold.ttl);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -143,7 +146,8 @@
     ctx.imageSmoothingEnabled = false;
     { // stretch the scene's outer pixels into any space around it, so wide or tall screens show more sky and street
       const w = SW * view.sc, h = SH * view.sc, ox = view.ox, oy = view.oy;
-      if (ox > 1) { ctx.drawImage(lo, 0, 0, 1, SH, 0, oy, ox + 1, h); ctx.drawImage(lo, SW - 1, 0, 1, SH, ox + w - 1, oy, cv.width - ox - w + 1, h); }
+      const src = snapped ? edgeCv : lo, rx = snapped ? 1 : SW - 1;
+      if (ox > 1) { ctx.drawImage(src, 0, 0, 1, SH, 0, oy, ox + 1, h); ctx.drawImage(src, rx, 0, 1, SH, ox + w - 1, oy, cv.width - ox - w + 1, h); }
       if (oy > 1) { ctx.drawImage(lo, 0, 0, SW, 1, ox, 0, w, oy + 1); ctx.drawImage(lo, 0, SH - 1, SW, 1, ox, oy + h - 1, w, cv.height - oy - h + 1); }
     }
     ctx.drawImage(lo, view.ox + sx, view.oy + sy, SW * view.sc, SH * view.sc);
