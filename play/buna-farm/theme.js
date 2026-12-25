@@ -118,7 +118,7 @@
       for (let y = 66; y < 140; y += 11) { R(g, 0, y, 180, 2, '#729f58'); R(g, 0, y + 2, 180, 1, '#9cc77e'); }
 
       R(g, 0, 140, 180, 60, '#3f8f3a');
-      for (let i = 0; i < 90; i++) R(g, 1 + hash(i * 3) * 177, 141 + hash(i * 7) * 58, 1, 2, i % 2 ? '#5fb85a' : '#2f7a2c');
+      for (let i = 0; i < 90; i++) R(g, 1 + hash(i * 3) * 177, 141 + hash(i * 7) * 56, 1, 2, i % 2 ? '#5fb85a' : '#2f7a2c');
       v.snap(); // background done: its edge columns fill wide screens
       // the farm grows: little houses on the far hills
       if (v.expand < arrived.length) arrived.length = v.expand;
