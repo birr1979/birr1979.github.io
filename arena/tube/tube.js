@@ -10,6 +10,10 @@ const COURSES = [
   { name: 'Neon Pipe', note: 'warm-up · 2.6 km', len: 2600, hue: 0.52, seed: 11, density: 0.8, spin: 0.15, glass: [[480, 820], [1500, 1850]], amp: 1 },
   { name: 'Crimson Core', note: 'spinners · 3.2 km', len: 3200, hue: 0.94, seed: 23, density: 1, spin: 0.35, glass: [[900, 1300], [2250, 2650]], amp: 1.25 },
   { name: 'Hyperspace', note: 'the big one · 4 km', len: 4000, hue: 0.75, seed: 37, density: 1.2, spin: 0.4, glass: [[380, 900], [1750, 2400], [3150, 3650]], amp: 1.45 },
+  // later courses open with stars in the portal version (our own site has everything open)
+  { name: 'Solar Flare', note: 'hot laps · 3.4 km', len: 3400, hue: 0.01, seed: 53, density: 1.1, spin: 0.3, glass: [[600, 1050], [2050, 2550]], amp: 1.3, need: 3, glow: 0.75 },
+  { name: 'Venom Run', note: 'tight gaps · 3.8 km', len: 3800, hue: 0.33, seed: 71, density: 1.25, spin: 0.45, glass: [[1200, 1750], [2900, 3300]], amp: 1.5, need: 7, glow: 0.5 },
+  { name: 'Event Horizon', note: 'the final · 4.8 km', len: 4800, hue: 0.62, seed: 97, density: 1.3, spin: 0.5, glass: [[500, 1100], [2100, 2700], [3600, 4300]], amp: 1.55, need: 12, glow: 0.85 },
 ];
 const DIFFS = [
   { name: 'Rookie', note: 'cruise', skill: [0.9, 0.93, 0.95], acc: 0.7 },
@@ -26,6 +30,8 @@ const SKINS = [['Ice', 0x2ef2ff, 0], ['Lime', 0x5cff3d, 0], ['Mint', 0x3dffb0, 0
   ['Coral', 0xff7a5c, 8], ['Snow', 0xf2f6ff, 10], ['Toxic', 0xb4ff1a, 13], ['Ocean', 0x1a4dff, 16], ['Ruby', 0xc0103a, 20], ['Royal', 0xc77dff, 24]];
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 let opened = store.get('tr-open', []) || [];
+let openedC = store.get('tr-openc', []) || [];
+const MAX_STARS = COURSES.length * DIFFS.length * 3;
 const raceStars = () => Object.values(store.get('tr-best', {})).reduce((n, b) => n + Math.max(0, 4 - (b.place || 9)), 0);
 const daily = dailyGoal('tr', [
   { text: 'Win a race on Neon Pipe', course: 0, test: (q) => q.course === 0 && q.place === 1 },
@@ -37,6 +43,7 @@ const daily = dailyGoal('tr', [
 ]);
 const allStars = () => raceStars() + daily.bonus;
 const skinLock = (i) => (onPortal && SKINS[i][2] > allStars() && !opened.includes(i) ? SKINS[i][2] : 0);
+const courseLock = (i) => (onPortal && (COURSES[i].need || 0) > allStars() && !openedC.includes(i) ? COURSES[i].need : 0);
 let skinIdx = clamp(store.get('tr-skin', 0), 0, SKINS.length - 1);
 const playerLook = () => ({ name: 'You', color: SKINS[skinIdx][1] });
 
@@ -142,7 +149,7 @@ function buildCourse(def) {
       gp.push(p.x + cx * (R_WALL - 0.05), p.y + cy * (R_WALL - 0.05), p.z);
       guv.push((j / SIDES) * 12, s / 12);
       col.setHSL((zoneHue + (j / SIDES) * 0.12) % 1, 1, 0.55);
-      const glow = 0.8 + 0.6 * Math.max(0, -cy); // floor-side brighter
+      const glow = (0.8 + 0.6 * Math.max(0, -cy)) * (def.glow || 1); // floor-side brighter; yellow/green courses toned down so walls stay readable
       gc.push(col.r * glow, col.g * glow, col.b * glow);
       sp.push(p.x + cx * (R_WALL + 0.1), p.y + cy * (R_WALL + 0.1), p.z);
       col.setHSL(zoneHue, 0.7, 0.05 + 0.03 * Math.max(0, -cy));
@@ -314,11 +321,12 @@ function newShip(look, isPlayer, skill) {
   };
 }
 
-let ships = [], player = null, state = 'menu', courseIdx = store.get('tr-course', 0), diffIdx = store.get('tr-diff', onPortal ? 0 : 1);
+let ships = [], player = null, state = 'menu', courseIdx = clamp(store.get('tr-course', 0), 0, COURSES.length - 1), diffIdx = store.get('tr-diff', onPortal ? 0 : 1);
 let raceTime = 0, countdown = 0, lastBeep = 4, resultAt = 0, paused = false, shake = 0, hold = false;
 let rings = 0, draftT = 0, lastPlace = 4; // this race, for daily goals and pop-ups
 
 function setupRace() {
+  if (courseLock(courseIdx)) courseIdx = 0;
   ships.forEach((s) => scene.remove(s.holder));
   buildCourse(COURSES[courseIdx]);
   const D = DIFFS[diffIdx];
@@ -504,11 +512,12 @@ function showMenu() {
 }
 function renderOpts() {
   const best = store.get('tr-best', {});
-  $('total').textContent = `${raceStars()} / 27`; $('daily').innerHTML = daily.html(); $('lockMsg').hidden = true;
+  $('total').textContent = `${raceStars()} / ${MAX_STARS}`; $('daily').innerHTML = daily.html(); $('lockMsg').hidden = true;
   $('shipOpts').innerHTML = SKINS.map((p, i) => { const lk = skinLock(i); return `<button class="${i === skinIdx ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${i}" title="${p[0]}" aria-label="${p[0]}${lk ? `, unlocks at ${lk} stars` : ''}" style="background:radial-gradient(circle at 35% 30%, #fff 0 8%, ${hex(p[1])} 30%, ${hex(new THREE.Color(p[1]).multiplyScalar(0.45).getHex())})">${lk ? '🔒' : ''}</button>`; }).join('');
   $('courseOpts').innerHTML = COURSES.map((c, i) => {
     const b = best[i + '-' + diffIdx];
-    const medal = b ? ['', '🥇', '🥈', '🥉'][b.place] || '🏁' : '';
+    const medal = b ? ['', '🥇', '🥈', '🥉'][b.place] || '🏁' : '', lk = courseLock(i);
+    if (lk) return `<button class="opt lock" data-c="${i}" aria-label="${c.name}, unlocks at ${lk} stars">🔒 ${c.name}<small>${lk} ★ to unlock</small></button>`;
     return `<button class="opt ${i === courseIdx ? 'on' : ''}" data-c="${i}">${medal} ${c.name}<small>${b ? fmtTime(b.time) : c.note}</small></button>`;
   }).join('');
   $('diffOpts').innerHTML = DIFFS.map((d, i) => `<button class="opt ${i === diffIdx ? 'on' : ''}" data-d="${i}">${d.name}<small>${d.note}</small></button>`).join('');
@@ -532,32 +541,42 @@ function showResults() {
   store.set('tr-best', best);
   const dayDone = daily.check({ course: courseIdx, diff: diffIdx, place, hits: player.hits, rings, draft: draftT }), now = allStars();
   const fresh = onPortal ? SKINS.filter((p) => p[2] > before && p[2] <= now).map((p) => p[0]) : [];
+  const freshC = onPortal ? COURSES.filter((c) => c.need > before && c.need <= now).map((c) => c.name) : [];
   $('resDay').hidden = false; $('resDay').textContent = daily.result(dayDone);
-  $('resNew').hidden = !fresh.length; $('resNew').textContent = `🎨 New ship colour: ${fresh.join(', ')}`;
+  const news = [...freshC.map((n) => `🔓 New course: ${n}`), ...(fresh.length ? [`🎨 New ship colour: ${fresh.join(', ')}`] : [])];
+  if (!news.length && onPortal) { const up = COURSES.map((c, i) => [c, courseLock(i)]).find(([, lk]) => lk); if (up) news.push(`★ ${now} / ${up[1]}: ${up[0].name} opens at ${up[1]} stars`); }
+  $('resNew').hidden = !news.length; $('resNew').textContent = news.join(' · ');
   if (place === 1 && (!prev || prev.place > 1)) Portal.celebrate();
   $('resSub').innerHTML = `${COURSES[courseIdx].name} · ${DIFFS[diffIdx].name} · ${player.hits} crash${player.hits === 1 ? '' : 'es'} ${pb ? '<span class="pb">NEW RECORD</span>' : `· record ${fmtTime(prev.time)}`}`;
   $('resTable').innerHTML = fitRows(order.map((sh, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: sh.name, info: (sh.finished ? '' : '≈ ') + fmtTime(est(sh)), me: sh.isPlayer })));
-  $('next').textContent = `${COURSES[(courseIdx + 1) % COURSES.length].name} ▶`;
+  const nx = nextCourse();
+  $('next').hidden = nx === courseIdx;
+  $('next').textContent = `${COURSES[nx].name} ▶`;
   $('result').hidden = false;
-  autoNext(place === 1 ? $('next') : $('again')); // winners move on to the next track, others get another go
+  autoNext(place === 1 && nx !== courseIdx ? $('next') : $('again')); // winners move on to the next track, others get another go
 }
-$('courseOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; courseIdx = +b.dataset.c; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+// next open course after this one (wraps round; stays put if nothing else is open)
+function nextCourse() { for (let k = 1; k <= COURSES.length; k++) { const i = (courseIdx + k) % COURSES.length; if (!courseLock(i)) return i; } return courseIdx; }
+function showLock(text, unlock) { // say how to earn it, and offer an ad when the portal has ads switched on
+  $('lockMsg').hidden = false; $('lockTxt').textContent = text; $('lockAd').hidden = !Portal.ads;
+  $('lockAd').onclick = async () => { $('lockAd').hidden = true; if (await Portal.rewarded()) { unlock(); showMenu(); } else $('lockTxt').textContent = 'No ad available right now'; };
+}
+$('courseOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return;
+  const i = +b.dataset.c, lk = courseLock(i);
+  if (lk) { showLock(`Earn ${lk} ★ to open ${COURSES[i].name} (you have ${allStars()})`, () => { openedC = [...openedC, i]; store.set('tr-openc', openedC); courseIdx = i; store.set('tr-course', i); }); return; }
+  courseIdx = i; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('diffOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; diffIdx = +b.dataset.d; store.set('tr-diff', diffIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('go').addEventListener('click', startRace);
 // Between races a portal may show a short ad first.
 let waiting = false;
-async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step) { courseIdx = (courseIdx + step) % COURSES.length; store.set('tr-course', courseIdx); } startRace(); }
+async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step) { courseIdx = nextCourse(); store.set('tr-course', courseIdx); } startRace(); }
 $('again').addEventListener('click', () => replay(0));
 $('next').addEventListener('click', () => replay(1));
 $('daily').addEventListener('click', () => { courseIdx = daily.goal.course; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 wireSettings(gfx);
 $('shipOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return;
   const i = +b.dataset.k, lk = skinLock(i);
-  if (lk) { // say how to earn it, and offer an ad when the portal has ads switched on
-    $('lockMsg').hidden = false; $('lockTxt').textContent = `Earn ${lk} ★ to unlock ${SKINS[i][0]} (you have ${allStars()})`; $('lockAd').hidden = !Portal.ads;
-    $('lockAd').onclick = async () => { $('lockAd').hidden = true; if (await Portal.rewarded()) { opened = [...opened, i]; store.set('tr-open', opened); skinIdx = i; store.set('tr-skin', i); showMenu(); } else $('lockTxt').textContent = 'No ad available right now'; };
-    return;
-  }
+  if (lk) { showLock(`Earn ${lk} ★ to unlock ${SKINS[i][0]} (you have ${allStars()})`, () => { opened = [...opened, i]; store.set('tr-open', opened); skinIdx = i; store.set('tr-skin', i); }); return; }
   skinIdx = i; store.set('tr-skin', skinIdx); Sound.ensure(); Sound.pick(); showMenu(); });
 $('toMenu').addEventListener('click', showMenu);
 $('quit').addEventListener('click', showMenu);
@@ -591,15 +610,16 @@ const camPos = new THREE.Vector3(), look = new THREE.Vector3();
 function updateCamera(dt) {
   const sh = state === 'menu' ? ships.reduce((a, b) => (a.s > b.s ? a : b)) : player;
   camA += wrapA(sh.a - camA) * (1 - Math.exp(-7 * dt));
-  const back = state === 'menu' ? 11 : 7;
-  pathAt(sh.s - back, camPos).add(radial(camA, _q).multiplyScalar(state === 'menu' ? 1.5 : 2.4));
+  const tall = clamp(1.3 - camera.aspect, 0, 0.9); // portrait phones: pull back and widen, or your ship fills half the screen
+  const back = state === 'menu' ? 11 : 7 + tall * 5;
+  pathAt(sh.s - back, camPos).add(radial(camA, _q).multiplyScalar(state === 'menu' ? 1.5 : 2.4 + tall * 0.8));
   pathAt(sh.s + 16, look).add(radial(sh.a, _q).multiplyScalar(3.4));
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.up.copy(radial(camA, _q).negate());
   camera.lookAt(look);
   const fov = 68 + (sh.v - 60) * 0.18 + (sh.boost > 5 ? 4 : 0);
-  camera.fov = damp(camera.fov, clamp(fov, 64, 82), 3, dt);
+  camera.fov = damp(camera.fov, clamp(fov, 64, 82) + tall * 22, 3, dt);
   camera.updateProjectionMatrix();
   space.position.copy(camera.position);
   // streaks of light inside the tube for speed
@@ -675,6 +695,7 @@ window.__tr = {
   startRace, showMenu, camera, gfx, hold(v) { hold = v; },
   step(dt, cam) { update(dt); parts.update(dt); updateCamera(dt); cam?.(camera, player); gfx.render(0); },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) { update(step); parts.update(step); updateCamera(step); } },
+  courses: COURSES, courseLock,
   setCourse(i, d) { courseIdx = i; if (d != null) diffIdx = d; },
   autopilot(on) { auto = on; },
 };

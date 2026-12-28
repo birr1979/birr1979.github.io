@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Vortex Pilot</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
@@ -21,7 +20,8 @@
   .half.r { justify-content: flex-end; }
   #shipOpts.sw { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; } #shipOpts.sw button { width: 100%; max-width: 40px; height: auto; aspect-ratio: 1; border-radius: 50%; }
   @media (max-width: 560px) { #shipOpts.sw { grid-template-columns: repeat(6, 1fr); justify-items: center; } }
-  @media (max-height: 520px) { #menu .sub, #menu .opt small { display: none; } #menu .row { margin: 6px 0; } }
+  @media (max-height: 520px) { #menu .sub, #menu .opt small { display: none; } #menu .row { margin: 6px 0; } #menu #courseOpts { grid-template-columns: repeat(6, 1fr); } #menu #courseOpts .opt { font-size: 12px; padding: 8px 4px; } }
+  #courseOpts { display: grid; grid-template-columns: repeat(3, 1fr); } #courseOpts .lock { opacity: .55; }
   .sw .lock { filter: brightness(.5); } #lockAd[hidden] { display: none; }
   #pop { position: fixed; left: 50%; top: 25%; transform: translateX(-50%); z-index: 6; pointer-events: none; text-align: center; font-weight: 900; font-size: clamp(20px, 4vw, 36px); color: #fff; text-shadow: 0 0 16px #2ef2ff, 0 2px 0 #0b1a3a; }
   #pop div { animation: popUp 1.4s ease-out forwards; white-space: nowrap; }
@@ -67,7 +67,7 @@
     <div class="row" id="courseOpts"></div>
     <div class="lbl">Rivals</div>
     <div class="row" id="diffOpts"></div>
-    <div class="lbl">Your ship · <b id="total">0 / 27</b> ★</div>
+    <div class="lbl">Your ship · <b id="total">0</b> ★</div>
     <div class="row sw" id="shipOpts"></div>
     <div class="earned" id="lockMsg" hidden><span id="lockTxt"></span> <button class="btn" id="lockAd" style="font-size:13px;padding:7px 12px">▶ Watch ad, unlock now</button></div>
     <div class="btns"><button class="btn" id="go">▶ Launch</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
