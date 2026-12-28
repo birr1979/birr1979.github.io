@@ -100,3 +100,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.15); } 100% { transform: scale(1); } }
 #toast { top: calc(55% - 58px); bottom: auto; font-size: 14px; padding: 8px 14px; }
 @media (min-aspect-ratio: 1/1) { #toast { top: auto; bottom: calc(16px + var(--sab)); left: 28%; } }
+/* big screens (full-screen on a desktop monitor): scale the UI with the scene so text is not tiny */
+@media (min-width: 1500px) and (min-height: 860px) { #hud, #icons, #guide, #panel, #toast, .box { zoom: 1.25; } }
+@media (min-width: 2200px) and (min-height: 1200px) { #hud, #icons, #guide, #panel, #toast, .box { zoom: 1.6; } }

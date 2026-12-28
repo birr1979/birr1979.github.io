@@ -140,7 +140,7 @@
       R(g, 6, 66, 2, 70, '#7a5230'); R(g, 70, 66, 2, 70, '#7a5230');
       for (let i = 0; i < 11; i++) R(g, 4 + i * 6, 62, 6, 9, i % 2 ? '#ffffff' : '#ff5a5f');
       for (let i = 0; i < 11; i++) R(g, 5 + i * 6, 71, 4, 2, i % 2 ? '#ffffff' : '#ff5a5f');
-      text(g, 'PREP', 39, 64, '#2b2140');
+      R(g, 24, 59, 30, 11, '#2b2140'); text(g, 'PREP', 39, 62, '#ffcf3f'); // sign board, so the letters don't sit on the stripes
       const cooks = Math.min(v.units, 8);
       const cookAt = (i) => (i < 4 ? [16 + i * 14, 110] : [23 + (i - 4) * 14, 102]);
       for (let i = cooks - 1; i >= 0; i--) { const [x, y] = cookAt(i), sp = ap ? 26 : 9;
