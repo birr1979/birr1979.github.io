@@ -46,6 +46,64 @@
     if (Math.floor(t * 2) % 2) sparkle(g, x - 28, y - 26, 1, '#fff3a0'); else sparkle(g, x + 28, y - 20, 1, '#fff3a0');
   }
 
+  // The day moves on as the farm grows: dawn on the first hillside, starry night when buna reaches the world.
+  // sky bands, sun/moon, far hill, near hill, field, terrace line, grass, landmark, night
+  const LOC = [
+    { sky: ['#ffb88c', '#ffc49c', '#ffd0ad', '#ffdcbf', '#ffe8d2'], sun: [132, 24, '#fff1b8', '#fff8d8'], h1: '#9db58f', h2: '#7aa06c', field: ['#86b46a', '#729f58', '#9cc77e'], grass: ['#3f8f3a', '#5fb85a', '#2f7a2c'] },
+    { sky: ['#9fd8ff', '#b0dfff', '#c1e6ff', '#d2edff', '#e3f4ff'], sun: [120, 18, '#fff6c8', '#fffbe6'], h1: '#8fb886', h2: '#6da064', field: ['#86b46a', '#729f58', '#9cc77e'], grass: ['#3f8f3a', '#5fb85a', '#2f7a2c'], mark: 'terraces' },
+    { sky: ['#8fd0ff', '#a2d8ff', '#b5e0ff', '#c8e8ff', '#dbf0ff'], sun: [100, 14, '#fffbe0', '#ffffff'], h1: '#8fb886', h2: '#6da064', field: ['#8cbc6e', '#76a55c', '#a2cd84'], grass: ['#43963e', '#64be5e', '#327f2f'], mark: 'stream' },
+    { sky: ['#80c8ff', '#94d1ff', '#a8daff', '#bce3ff', '#d0ecff'], sun: [80, 12, '#fffbe0', '#ffffff'], h1: '#93b88a', h2: '#6f9e66', field: ['#8cbc6e', '#76a55c', '#a2cd84'], grass: ['#43963e', '#64be5e', '#327f2f'], mark: 'town' },
+    { sky: ['#7cc2f5', '#90ccf7', '#a4d6f9', '#b8e0fb', '#cceafd'], sun: [60, 14, '#fffbe0', '#ffffff'], h1: '#93b88a', h2: '#6f9e66', field: ['#8cbc6e', '#76a55c', '#a2cd84'], grass: ['#43963e', '#64be5e', '#327f2f'], mark: 'city' },
+    { sky: ['#f9c784', '#fad093', '#fbd9a3', '#fce2b3', '#fdebc3'], sun: [44, 22, '#fff0b0', '#fff8d8'], h1: '#a7b07a', h2: '#7f9a5c', field: ['#8fb466', '#7a9e52', '#a5c77c'], grass: ['#4a8f36', '#68b050', '#377a28'], mark: 'export' },
+    { sky: ['#ff9e6d', '#ffae7a', '#ffbe88', '#ffce98', '#ffdeaa'], sun: [30, 34, '#ffd27a', '#ffe7a8'], h1: '#a58f6c', h2: '#7f8a52', field: ['#86a85e', '#71904c', '#9cbd74'], grass: ['#447f32', '#5f9f48', '#336a25'], mark: 'festival' },
+    { sky: ['#ff7f6a', '#ff9070', '#ffa478', '#ffb784', '#ffca92'], sun: [24, 44, '#ffb35c', '#ffd08a'], h1: '#9a7a6a', h2: '#76704c', field: ['#7d9a58', '#698448', '#92b06c'], grass: ['#3f752f', '#578f43', '#2f6123'], mark: 'plane' },
+    { sky: ['#5a3d7a', '#7a4a86', '#a35a8a', '#d0708a', '#f29a8a'], sun: [20, 52, '#ff8a5c', '#ffb080'], h1: '#6c5a78', h2: '#55604a', field: ['#6c8650', '#5a7242', '#80a062'], grass: ['#356a2a', '#4c843c', '#285720'], mark: 'balloons' },
+    { sky: ['#0e1430', '#141b3e', '#1b234c', '#222c5a', '#2a3668'], moon: true, h1: '#2f3d4c', h2: '#2a4436', field: ['#3f5f3a', '#34512f', '#4d7046'], grass: ['#22482a', '#2f5e36', '#1a3a20'], mark: 'museum', night: true },
+    { sky: ['#0a0c24', '#10123a', '#171a4e', '#1e2262', '#262b76'], moon: true, h1: '#283548', h2: '#233c32', field: ['#3a5836', '#2f4b2c', '#486a42'], grass: ['#1f4428', '#2b5934', '#17361e'], mark: 'world', night: true },
+  ];
+  const starsAt = (g, t, n) => { for (let i = 0; i < n; i++) R(g, hash(i * 7 + 3) * 180, 2 + hash(i * 13 + 5) * 40, 1, 1, Math.sin(t * 2 + i) > 0.5 ? '#ffffff' : 'rgba(255,255,255,.5)'); };
+  function backdrop(g, t, L) {
+    for (let i = 0; i < 5; i++) R(g, 0, i * 12, 180, 12, L.sky[i]);
+    const M = L.mark;
+    if (L.night) { starsAt(g, t, M === 'world' ? 90 : 50); disc(g, 140, 16, 7, '#f6f1d8'); disc(g, 143, 14, 6, L.sky[1]); }
+    else { const [sx, sy, c1, c2] = L.sun; disc(g, sx, sy, 9, c1); disc(g, sx, sy, 7, c2);
+      cloud(g, ((t * 2) % 230) - 30, 12, L.sky[4]); cloud(g, ((t * 1.4 + 120) % 230) - 30, 22, L.sky[3]); }
+    if (M === 'city') for (let i = 0, x = 96; x < 176; i++) { const w = 6 + Math.floor(hash(i + 7) * 6), h = 14 + Math.floor(hash(i + 19) * 20); R(g, x, 50 - h, w, h, i % 2 ? '#8ea3b8' : '#7d93aa'); for (let y = 52 - h; y < 46; y += 4) R(g, x + 2, y, w - 4, 1, '#d6e4f2'); x += w + 1; }
+    if (M === 'balloons') for (let i = 0; i < 3; i++) { const bx = 40 + i * 45 + Math.sin(t * 0.3 + i) * 6, by = 14 + i * 5 + Math.sin(t * 0.8 + i) * 2;
+      disc(g, bx, by, 5, TIBEB[i]); R(g, bx - 5, by, 11, 1, TIBEB[(i + 2) % 5]); R(g, bx - 1, by + 7, 3, 2, '#8a5a2e'); R(g, bx - 2, by + 5, 1, 2, '#6b4a2b'); R(g, bx + 2, by + 5, 1, 2, '#6b4a2b'); }
+    if (M === 'plane') { const k = (t * 0.07) % 1, px = -30 + k * 240, py = 30 - k * 20; R(g, px, py, 20, 3, '#ffffff'); R(g, px + 1, py - 3, 3, 3, '#078930'); R(g, px + 7, py + 2, 7, 2, '#dcdcdc'); R(g, px + 17, py, 3, 1, '#2a1a10'); }
+    if (M === 'festival') { const k = (t * 0.5) % 1, fx = 70 + (Math.floor(t * 0.5) % 3) * 25; if (k > 0.2) for (let i = 0; i < 10; i++) { const a = i * 0.63, d = (k - 0.2) * 18; R(g, fx + Math.cos(a) * d, 14 + Math.sin(a) * d, 1, 1, ['#fcdd09', '#da121a', '#078930'][i % 3]); } }
+    if (M === 'world') { const k = (t * 0.3) % 1; if (k < 0.3) { const sx = 20 + k * 300, sy = 6 + k * 50; R(g, sx, sy, 3, 1, '#fff'); R(g, sx - 5, sy - 1, 5, 1, 'rgba(255,255,255,.5)'); }
+      // a golden jebena (coffee pot) among the stars
+      const gx = 62, gy = 10, c = Math.sin(t * 2) > 0 ? '#ffe680' : '#ffc145';
+      disc(g, gx, gy + 12, 9, 'rgba(255,200,90,.15)'); disc(g, gx, gy + 13, 6, c); disc(g, gx, gy + 13, 4, '#171a4e');
+      R(g, gx - 1, gy + 2, 3, 6, c); R(g, gx - 2, gy, 5, 2, c);
+      for (let k = 0; k < 6; k++) R(g, gx + 5 + k, gy + 11 - k, 2, 1, c);
+      for (let k = 0; k < 6; k++) R(g, gx - 6 - (k < 3 ? k : 5 - k), gy + 5 + k * 1.6, 1, 2, c);
+      sparkle(g, gx + 10, gy - 4, 1 + (Math.floor(t * 3) % 2), '#fff3a0'); }
+    if (M === 'town') for (let i = 0; i < 9; i++) { const x = 96 + i * 9, y = 26 + Math.round(Math.abs(4 - i) * 2.5); R(g, x, y, 8, 22, ['#f6ead2', '#e9c46a', '#a8dadc', '#f4a261', '#ffffff'][i % 5]); R(g, x - 1, y - 2, 10, 2, '#9aa3ad'); for (let wy = y + 3; wy < y + 14; wy += 5) R(g, x + 2, wy, 2, 2, '#5a3a1e'); }
+    if (M === 'town') { R(g, 132, 8, 4, 18, '#d9cfb8'); R(g, 131, 6, 6, 3, '#9aa3ad'); disc(g, 134, 13, 2, '#ffffff'); R(g, 134, 12, 1, 2, '#2a1a10'); R(g, 134, 13, 2, 1, '#2a1a10'); }
+    if (M === 'museum') { const x = 92, y = 20; R(g, x - 22, y, 44, 30, '#d9cfb8'); R(g, x - 25, y - 4, 50, 4, '#bfb399'); for (let i = 0; i < 12; i++) R(g, x - 24 + i * 2, y - 5 - Math.min(i, 11 - i), 50 - i * 4 > 0 ? 2 : 0, 1, '#bfb399');
+      for (let k = 1; k < 7; k++) R(g, x - 3 * k, y - 4 - (7 - k), 6 * k, 1, '#cfc4a8'); for (let i = 0; i < 7; i++) R(g, x - 19 + i * 6, y + 2, 2, 26, '#efe6d2'); R(g, x - 4, y - 9, 8, 3, '#ffc145'); if (L.night) R(g, x - 22, y + 2, 44, 26, 'rgba(255,210,120,.12)'); }
+    for (let x = 0; x < 180; x++) { const h1 = 22 + Math.sin(x * 0.045) * 9 + Math.sin(x * 0.13 + 1) * 4; R(g, x, 64 - h1, 1, h1, L.h1); }
+    if (M === 'stream') { for (let y = 36; y < 60; y++) { const x = 40 + Math.sin(y * 0.3) * 4 + (y - 36) * 0.6; R(g, x, y, 2, 1, (Math.floor(t * 8) + y) % 3 ? '#7cc7ff' : '#c8ecff'); }
+      for (let i = 0; i < 3; i++) { R(g, 60 + i * 12, 40 + i, 9, 2, '#8a5a2e'); for (let k = 0; k < 4; k++) R(g, 61 + i * 12 + k * 2, 39 + i, 1, 1, '#d7263d'); } }
+    if (M === 'terraces') for (let y = 30; y < 58; y += 5) for (let x = 100; x < 176; x += 6) R(g, x + (y % 2) * 3, y, 4, 1, '#7aa572');
+    for (let x = 0; x < 180; x++) { const h2 = 12 + Math.sin(x * 0.06 + 2) * 6 + Math.sin(x * 0.2) * 2; R(g, x, 66 - h2, 1, h2, L.h2); }
+    if (M === 'export') { R(g, 0, 56, 180, 3, '#b58e5c'); const k = (t * 0.06) % 1, tx = -20 + k * 220; R(g, tx, 50, 14, 6, '#078930'); R(g, tx + 14, 52, 5, 4, '#fcdd09'); R(g, tx + 15, 52, 3, 2, '#cfefff'); for (let i = 0; i < 3; i++) R(g, tx + 1 + i * 4, 47, 3, 3, '#c8a26b'); R(g, tx + 2, 56, 2, 2, '#222'); R(g, tx + 14, 56, 2, 2, '#222'); }
+    R(g, 0, 60, 180, 82, L.field[0]);
+    for (let y = 66; y < 140; y += 11) { R(g, 0, y, 180, 2, L.field[1]); R(g, 0, y + 2, 180, 1, L.field[2]); }
+    if (M === 'festival' || L.night) { R(g, 0, 70, 180, 1, '#5b4a3a'); for (let i = 0; i < 15; i++) { const x = 4 + i * 12, on = Math.sin(t * 3 + i) > -0.3; R(g, x, 71, 3, 3, on ? ['#fcdd09', '#da121a', '#078930'][i % 3] : '#5b4a3a'); if (on && L.night) R(g, x - 1, 70, 5, 5, 'rgba(255,220,120,.25)'); } }
+  }
+  // The hut gets dressed up as the beans get finer.
+  function hutDecor(g, t, menu, night) {
+    if (menu >= 3) for (const x of [138, 172]) { R(g, x, 130, 5, 4, '#b5563f'); disc(g, x + 2, 128, 2, ['#ff6f91', '#ffcf3f'][x % 2]); R(g, x + 2, 126, 1, 2, '#3f8a4a'); }
+    if (menu >= 6) for (let i = 0; i < 5; i++) { const on = Math.sin(t * 3 + i * 1.3) > -0.4; R(g, 142 + i * 7, 97, 2, 2, on ? '#ffe066' : '#8a6a3a'); if (on && night) R(g, 141 + i * 7, 96, 4, 4, 'rgba(255,220,120,.3)'); }
+    if (menu >= 9) { R(g, 155, 51, 6, 3, '#ffc145'); R(g, 157, 48, 2, 3, '#ffe680'); }
+    if (menu >= 12) { for (let i = 0; i < 6; i++) R(g, 140 + i * 6, 112, 6, 1, '#ffd700'); if (Math.floor(t * 3) % 2) sparkle(g, 136, 100, 1, '#fff3a0'); else sparkle(g, 178, 108, 1, '#fff3a0'); }
+    if (menu >= 15) for (let y = 4; y < 38; y += 6) { const w = Math.round(2 + y * 1.25), k = (t * 40 + y * 3) % 70; R(g, 158 - w + k * (w * 2) / 70, 58 + y, 2, 1, '#fff1a8'); }
+  }
+
   window.THEME = {
     id: 'buna-farm', title: 'Buna Farm', logo: '☕',
     tagline: 'Grow coffee on the hills, roast it over the fire and pour buna for the whole village.',
@@ -106,19 +164,10 @@
 
     draw(g, v) {
       const t = v.t;
-      // dawn sky, sun and the highlands
-      const sky = ['#ffb88c', '#ffc49c', '#ffd0ad', '#ffdcbf', '#ffe8d2'];
-      for (let i = 0; i < 5; i++) R(g, 0, i * 12, 180, 12, sky[i]);
-      disc(g, 132, 24, 9, '#fff1b8'); disc(g, 132, 24, 7, '#fff8d8');
-      cloud(g, ((t * 2) % 230) - 30, 12, '#fff4ea'); cloud(g, ((t * 1.4 + 120) % 230) - 30, 22, '#ffeede');
-      for (let x = 0; x < 180; x++) { const h1 = 22 + Math.sin(x * 0.045) * 9 + Math.sin(x * 0.13 + 1) * 4; R(g, x, 64 - h1, 1, h1, '#9db58f'); }
-      for (let x = 0; x < 180; x++) { const h2 = 12 + Math.sin(x * 0.06 + 2) * 6 + Math.sin(x * 0.2) * 2; R(g, x, 66 - h2, 1, h2, '#7aa06c'); }
-      // terraced field
-      R(g, 0, 60, 180, 82, '#86b46a');
-      for (let y = 66; y < 140; y += 11) { R(g, 0, y, 180, 2, '#729f58'); R(g, 0, y + 2, 180, 1, '#9cc77e'); }
-
-      R(g, 0, 140, 180, 60, '#3f8f3a');
-      for (let i = 0; i < 90; i++) R(g, 1 + hash(i * 3) * 177, 141 + hash(i * 7) * 56, 1, 2, i % 2 ? '#5fb85a' : '#2f7a2c');
+      const L = LOC[Math.min(v.expand, LOC.length - 1)];
+      backdrop(g, t, L);
+      R(g, 0, 140, 180, 60, L.grass[0]);
+      for (let i = 0; i < 90; i++) R(g, 1 + hash(i * 3) * 177, 141 + hash(i * 7) * 56, 1, 2, i % 2 ? L.grass[1] : L.grass[2]);
       v.snap(); // background done: its edge columns fill wide screens
       // the farm grows: little houses on the far hills
       if (v.expand < arrived.length) arrived.length = v.expand;
@@ -148,6 +197,7 @@
       R(g, 152, 116, 12, 18, '#4a3018');
       for (let y = 0; y < 38; y++) { const w = Math.round(2 + y * 1.25); R(g, 158 - w, 58 + y, w * 2, 1, y % 4 ? '#8c6a3c' : '#a07c48'); }
       R(g, 157, 54, 2, 5, '#6b4a2b');
+      hutDecor(g, t, v.menu, L.night);
       // roasting fire (B)
       const bp = v.pB < 0.4 || v.helpB > 0;
       R(g, 100, 122, 26, 10, '#3a3a3a'); R(g, 102, 121, 22, 2, '#555');
