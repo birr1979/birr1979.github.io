@@ -595,6 +595,7 @@ addEventListener('keydown', (e) => {
   if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden && $('settings').hidden && e.target.tagName !== 'BUTTON') { e.preventDefault(); startRace(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
+addEventListener('blur', () => { if (!paused) setPaused(true); }); // clicking outside the game frame pauses too (Y8 rule)
 bindTouch($('tL'), 'TouchL');
 bindTouch($('tR'), 'TouchR');
 let auto = false;

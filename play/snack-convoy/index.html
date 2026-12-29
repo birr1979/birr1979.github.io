@@ -7,6 +7,7 @@
   <meta name="description" content="Snack Convoy: an idle food truck game. Hire cooks, grill, serve the line and grow one truck into a whole convoy. Race the clock to buy Snack HQ.">
   <meta name="theme-color" content="#1d1430">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="pixel.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="ui.css">
   <script>window.GAME_PORTAL = 'none'; window.PORTAL_ADS = false; </script>
 </head>
@@ -32,6 +33,7 @@
       <div id="goal"><div class="gtx"><span id="goalName"></span><b id="goalCost"></b></div><div class="bar"><i id="goalFill"></i></div><div class="quest" id="quest" style="visibility:hidden">&nbsp;</div></div>
       <div id="tabs" role="tablist"></div>
       <div id="list"></div>
+      <div id="next" hidden><div class="nlab">Next stop</div><div class="nrow"><span class="nic" id="nIc"></span><span class="ntx"><b id="nName"></b><small id="nDesc"></small></span></div><div class="bar"><i id="nFill"></i></div><div class="nfoot"><span id="nCost"></span><span id="nEff"></span></div><div class="nstats" id="nStats"></div></div>
     </div>
   </div>
 
@@ -77,6 +79,7 @@
   <script src="portal.js"></script>
   <script src="econ.js"></script>
   <script src="pix.js"></script>
+  <script src="icons.js"></script>
   <script src="theme.js"></script>
   <script src="game.js"></script>
 </body>

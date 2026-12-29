@@ -405,6 +405,7 @@ addEventListener('keydown', (e) => {
   if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden) { e.preventDefault(); startMatch(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
+addEventListener('blur', () => { if (!paused) setPaused(true); }); // clicking outside the game frame pauses too (Y8 rule)
 const stick = joystick($('stick'));
 bindTouch($('tDash'), 'TouchDash');
 

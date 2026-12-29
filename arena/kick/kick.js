@@ -1181,6 +1181,7 @@ $('resume').addEventListener('click', () => setPaused(false));
 $('quit').addEventListener('click', () => { paused = false; Fans.pause(false); showMenu(); });
 wireChrome(() => setPaused(!paused));
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); Fans.pause(document.hidden || paused); });
+addEventListener('blur', () => { if (!paused) setPaused(true); }); // clicking outside the game frame pauses too (Y8 rule)
 Portal.on('pause', () => { if (S.screen === 'match' && !paused) setPaused(true); });
 $('go').addEventListener('click', startCup);
 $('daily').addEventListener('click', () => { Sound.ensure(); Sound.pick(); startCup(); });

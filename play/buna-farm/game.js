@@ -33,7 +33,7 @@
   // ---------- state ----------
   let S = null;                 // current run
   let running = false;          // clock ticks only while playing
-  let adPause = false;
+  let adPause = false, focusPause = false; // focusPause: player left the tab or clicked outside the game frame (Y8 rule)
   let tab = 0, listKey = '';
   const fx = { pA: -9, pB: -9, pC: -9, sold: -9, petT: -9, gold: null, pops: [], bits: [], coins: [], shake: 0 };
   const recent = [];            // money earned each second, last 10 s
@@ -62,7 +62,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && unlocked && ac.state !== 'running') ac.resume().catch(() => {}); });
   function setVolumes() {
     if (!ac) return;
-    master.gain.setTargetAtTime(meta.mute || Portal.siteMuted || adPause ? 0 : 0.8, ac.currentTime, 0.03);
+    master.gain.setTargetAtTime(meta.mute || Portal.siteMuted || adPause || focusPause ? 0 : 0.8, ac.currentTime, 0.03);
     musicBus.gain.setTargetAtTime(meta.music ? 0.32 : 0, ac.currentTime, 0.05);
   }
   Portal.on('audio', setVolumes);
@@ -96,7 +96,7 @@
   (function makeTune() { let r = M.seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 32; i++) tune.push(rnd() < 0.18 ? null : Math.floor(rnd() * M.scale.length) + (rnd() < 0.3 ? M.scale.length : 0)); })();
   function musicTick() {
-    if (!ac || ac.state !== 'running' || !meta.music || meta.mute || adPause || !running) { if (ac) musicNext = ac.currentTime + 0.1; return; }
+    if (!ac || ac.state !== 'running' || !meta.music || meta.mute || adPause || focusPause || !running) { if (ac) musicNext = ac.currentTime + 0.1; return; }
     const spb = 60 / M.bpm / 2;
     if (musicNext < ac.currentTime) musicNext = ac.currentTime + 0.05;
     while (musicNext < ac.currentTime + 0.3) {
@@ -153,19 +153,21 @@
     ctx.drawImage(lo, view.ox + sx, view.oy + sy, SW * view.sc, SH * view.sc);
     // pile labels
     const fs = Math.max(11, Math.round(5.2 * view.sc));
-    ctx.font = `900 ${fs}px ui-rounded, "Trebuchet MS", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `${Math.round(fs * 1.35 / 10) * 10 || 10}px "PixelUI", ui-rounded, "Trebuchet MS", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     label(T.labels.raw, `${T.names.rawIcon} ${num(Math.floor(S.raw))}/${num(v.capA)}`, S.raw >= v.capA - 0.01);
     label(T.labels.goods, `${T.names.goodsIcon} ${num(Math.floor(S.goods))}/${num(v.capB)}`, S.goods >= v.capB - 0.01);
     for (const b of v.badges) label(b[0], b[1], false);
     // tutorial finger
     const z = tutZone();
     if (z) { const [x, y] = toScreen(z[0] + z[2] / 2, z[1] + z[3] / 2 + Math.sin(now * 6) * 3);
-      ctx.font = `${Math.round(fs * 2.4)}px system-ui`; ctx.fillText('👆', x, y + fs * 1.2); }
+      const fz = Math.round(fs * 2.6); ICONS.draw(ctx, 'finger', x - fz * 0.35, y, fz); }
     // pops and bits
     for (const p of fx.pops) {
       const k = p.t / p.life, [x, y] = toScreen(p.x, p.y - 16 * k);
-      ctx.globalAlpha = Math.min(1, 2 - 2 * k); ctx.font = `900 ${Math.round(fs * (p.big ? 1.5 : 1.15))}px ui-rounded, "Trebuchet MS", system-ui`;
-      ctx.lineWidth = Math.max(3, fs / 3.5); ctx.strokeStyle = 'rgba(20,10,30,.85)'; ctx.strokeText(p.text, x, y); ctx.fillStyle = p.color; ctx.fillText(p.text, x, y);
+      ctx.globalAlpha = Math.min(1, 2 - 2 * k); const pf = Math.max(20, Math.round(fs * (p.big ? 1.9 : 1.45) / 10) * 10); ctx.font = `${pf}px "PixelUI", ui-rounded, "Trebuchet MS", system-ui, sans-serif`;
+      const [pk, pt] = ICONS.lead(p.text), pw = pk ? pf * 1.15 : 0, tw = pt ? ctx.measureText(pt).width : 0, px0 = x - (pw + tw) / 2;
+      if (pk) ICONS.draw(ctx, pk, px0 - (pt ? 0 : 0), y - pf * 0.55, pf * 1.1);
+      if (pt) { ctx.lineWidth = Math.max(3, fs / 3.5); ctx.strokeStyle = 'rgba(20,10,30,.85)'; ctx.strokeText(pt, px0 + pw + tw / 2, y); ctx.fillStyle = p.color; ctx.fillText(pt, px0 + pw + tw / 2, y); }
     }
     ctx.globalAlpha = 1;
     for (const b of fx.bits) { ctx.fillStyle = b.c; ctx.fillRect(b.x * view.dpr, b.y * view.dpr, b.s * view.dpr, b.s * view.dpr); }
@@ -176,9 +178,11 @@
       ctx.fillStyle = '#fff3b0'; ctx.fillRect(x - r / 2, y - r / 2, r / 2, r / 2); }
     function label(pos, text, full) {
       if (full) text += ' FULL';
-      const [x, y] = toScreen(pos[0], pos[1]); const w = ctx.measureText(text).width + fs * 1.1, h = fs * 1.6;
+      const [k, t] = ICONS.lead(text), iz = k ? Math.round(fs * 1.25) : 0, gap = k ? fs * 0.35 : 0;
+      const [x, y] = toScreen(pos[0], pos[1]); const tw = ctx.measureText(t).width, w = tw + iz + gap + fs * 1.1, h = fs * 1.6;
       ctx.fillStyle = full ? 'rgba(200,30,50,.92)' : 'rgba(18,11,34,.78)'; roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.fillText(text, x, y + 1);
+      const x0 = x - (tw + iz + gap) / 2; if (k) ICONS.draw(ctx, k, x0, y - iz / 2, iz);
+      ctx.fillStyle = '#fff'; ctx.fillText(t, x0 + iz + gap + tw / 2, y + 1);
     }
   }
   function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -259,7 +263,28 @@
 
   // ---------- tutorial and guide ----------
   let sayUntil = 0, petHinted = false;
-  function say(text, secs) { $('guideTx').innerHTML = text; $('guide').hidden = false; sayUntil = secs ? now + secs : Infinity; }
+  // "Next stop" card under the upgrade list (wide screens): the next expansion, how close it is, and a few run stats.
+  function nextStop() {
+    const el = $('next'); if (!S) return;
+    const u = X.UP.find((x) => x.id === 'expand'), lv = X.L(S, 'expand'), max = u ? X.maxOf(S, u) : 0;
+    if (!u || !max) { el.hidden = true; return; }
+    el.hidden = false;
+    if (lv < max) {
+      const ex = T.expand[Math.min(lv, T.expand.length - 1)], c = X.cost(S, 'expand', E);
+      setHTML($('nIc'), ex.icon); $('nName').textContent = ex.name; $('nDesc').textContent = ex.desc;
+      $('nFill').style.width = Math.min(100, 100 * S.money / c).toFixed(1) + '%';
+      $('nCost').textContent = S.money >= c ? 'Ready to build!' : money(S.money) + ' / ' + money(c); $('nEff').textContent = 'Everything ×2';
+      el.classList.toggle('ready', S.money >= c);
+    } else {
+      setHTML($('nIc'), T.up.goal.icon); $('nName').textContent = T.up.goal.name; $('nDesc').textContent = T.up.expand.doneDesc || 'All built';
+      const gc = X.cost(S, 'goal', E); $('nFill').style.width = (S.done ? 100 : Math.min(100, 100 * S.money / gc)).toFixed(1) + '%';
+      $('nCost').textContent = S.done ? 'Done!' : money(S.money) + ' / ' + money(gc); $('nEff').textContent = ''; el.classList.toggle('ready', !S.done && S.money >= gc);
+    }
+    const st = `<div><b>${money(S.earned)}</b>earned</div><div><b>${num(S.taps)}</b>taps</div><div><b>${lv}/${max}</b>${T.up.expand.name.toLowerCase()}</div>`;
+    if (el.dataset.st !== st) { el.dataset.st = st; $('nStats').innerHTML = st; }
+  }
+  function setHTML(el, t) { if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = ICONS.html(t); } }
+  function say(text, secs) { $('guideTx').innerHTML = ICONS.html(text); $('guide').hidden = false; sayUntil = secs ? now + secs : Infinity; }
   function hush() { $('guide').hidden = true; sayUntil = 0; }
   const fill = (s) => s.replace('{goal}', T.up.goal.name).replace('{cost}', money(X.cost(S, 'goal', E)));
   function setTut(n) {
@@ -300,6 +325,7 @@
   const TABS = T.tabs;
   $('tabs').innerHTML = TABS.map((n, i) => `<button class="tab" role="tab" data-t="${i}">${n}<span class="dot"></span></button>`).join('');
   $('tabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) { setTab(+b.dataset.t); SFX.tap('A'); } });
+  $('next').addEventListener('click', () => { const u = X.UP.find((x) => x.id === (X.L(S, 'expand') < X.maxOf(S, X.UP.find((y) => y.id === 'expand')) ? 'expand' : 'goal')); if (u) { setTab(u.tab); SFX.tap('A'); const c = document.querySelector(`.card[data-id=${u.id}]`); if (c) { c.classList.add('hl'); setTimeout(() => c.classList.remove('hl'), 1400); } } });
   function setTab(i) { tab = i; listKey = ''; document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', +b.dataset.t === i)); renderList(); }
 
   function visible(u) {
@@ -340,11 +366,11 @@
     for (const u of vis) {
       const f = info(u);
       html += `<button class="card${u.id === 'goal' ? ' goalc' : ''}" data-id="${u.id}">
-        <span class="ic">${f.icon}</span>
+        <span class="ic">${ICONS.html(f.icon)}</span>
         <span class="tx"><b>${f.name}${u.id !== 'goal' && f.lv ? `<i>Lv ${f.lv}${f.max < 99 && f.lv >= f.max ? ' · MAX' : ''}</i>` : ''}</b><small>${f.desc}${f.eff ? ` · <em>${f.eff}</em>` : ''}</small></span>
         <span class="cost"></span></button>`;
     }
-    if (vis.length < ups.filter((u) => X.maxOf(S, u) > 0).length) html += `<div class="more">🔒 More unlocks as you earn</div>`;
+    if (vis.length < ups.filter((u) => X.maxOf(S, u) > 0).length) html += `<div class="more">${ICONS.html('🔒')} More unlocks as you earn</div>`;
     $('list').innerHTML = html;
     refreshCards();
   }
@@ -355,7 +381,7 @@
       el.classList.toggle('max', maxed);
       el.classList.toggle('hl', (S.tut === 0 && id === 'unit') || (S.tut === 3 && S.money >= c && id !== 'unit'));
       const txt = maxed ? (id === 'goal' ? '✔' : 'MAX') : c === 0 ? 'FREE' : money(c);
-      const ce = el.querySelector('.cost'); if (ce.textContent !== txt) ce.textContent = txt;
+      const ce = el.querySelector('.cost'); if (ce.dataset.t !== txt) { ce.dataset.t = txt; ce.innerHTML = ICONS.html(txt); }
     }
     // tab dots
     document.querySelectorAll('.tab').forEach((b) => {
@@ -418,7 +444,7 @@
       toast('🎯 Done: ' + questText(q)); q = quest(S.q);
     }
     const have = questHave(q), txt = `🎯 ${questText(q)} · ${q[0] === 'earned' ? money(have) + ' / ' + money(q[1]) : Math.floor(have) + '/' + q[1]} · 🎁`;
-    const el = $('quest'); el.style.visibility = 'visible'; if (el.textContent !== txt) el.textContent = txt;
+    const el = $('quest'); el.style.visibility = 'visible'; if (el.dataset.t !== txt) { el.dataset.t = txt; el.innerHTML = ICONS.html(txt); }
   }
 
   // ---------- HUD ----------
@@ -436,12 +462,13 @@
   function rate() { return recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0; }
   function hud() {
     if (held) heldTick(); else $('money').textContent = money(S.money);
+    nextStop();
     $('rate').textContent = '+' + money(Math.max(rate(), X.income(S, E))) + '/s';
-    $('clock').textContent = (S.mode === 'endless' ? '∞ ' : '⏱ ') + clock(S.done ? S.doneTime : S.time);
+    setHTML($('clock'), (S.mode === 'endless' ? '∞ ' : '⏱ ') + clock(S.done ? S.doneTime : S.time));
     $('boost').hidden = !(S.boostT > 0); if (S.boostT > 0) $('boost').textContent = `×${S.boostM} ${Math.ceil(S.boostT)}s`;
     if (S.mode === 'endless') { $('goalName').textContent = T.names.endlessGoal || 'Endless shop'; $('goalCost').textContent = money(S.earned) + ' earned'; $('goalFill').style.width = '100%'; }
     else { const gc = X.cost(S, 'goal', E) === Infinity ? E.goal * X.MODES[S.mode].goalMul : X.cost(S, 'goal', E);
-      $('goalName').textContent = ({ hands: '✋ ', tiny: '📦 ' }[S.mode] || '🏁 ') + T.up.goal.name; const inc = Math.max(rate(), X.income(S, E)), eta = inc > 0 ? (gc - S.money) / inc : Infinity;
+      setHTML($('goalName'), ({ hands: '✋ ', tiny: '📦 ' }[S.mode] || '🏁 ') + T.up.goal.name); const inc = Math.max(rate(), X.income(S, E)), eta = inc > 0 ? (gc - S.money) / inc : Infinity;
       $('goalCost').textContent = S.done ? 'Done!' : money(S.money) + ' / ' + money(gc) + (eta < 36000 && eta > 0 ? ' · ~' + clock(eta) : '');
       $('goalFill').style.width = (S.done ? 100 : Math.min(100, (S.money / gc) * 100)) + '%'; }
   }
@@ -456,7 +483,7 @@
   function openMenu() {
     if (S) { save(KEY(S.mode), S); }
     running = false; Portal.playStop();
-    $('mLogo').textContent = T.logo; $('mTitle').textContent = T.title; $('mSub').textContent = T.tagline;
+    $('mLogo').innerHTML = ICONS.html(T.logo); $('mTitle').textContent = T.title; $('mSub').textContent = T.tagline;
     $('modes').innerHTML = MODE_INFO().map((m) => {
       const run = loadRun(m.id), best = meta.best[m.id];
       const label = run && !run.done && run.time > 5 ? `Continue · ${clock(run.time)}` : run && run.done ? 'New run' : 'Start';
@@ -516,7 +543,7 @@
     const gained = S.earned - before;
     if (gained <= 0) return;
     awayGain = gained / 2; S.money -= awayGain; S.earned -= awayGain;
-    $('aIcon').textContent = T.logo;
+    $('aIcon').innerHTML = ICONS.html(T.logo);
     $('aSub').innerHTML = `${T.guide.lines.away} <b>${money(awayGain)}</b> in ${clock(away)}.`;
     $('aDouble').hidden = !Portal.hasAds;
     $('away').hidden = false;
@@ -524,10 +551,10 @@
   $('aOk').onclick = () => { $('away').hidden = true; SFX.coin(); resume(); };
   $('aDouble').onclick = async () => { const ok = await Portal.rewarded(); if (ok) { S.money += awayGain; S.earned += awayGain; toast('Doubled! +' + money(awayGain)); } $('away').hidden = true; resume(); };
 
-  function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 2600); }
+  function toast(t) { const el = $('toast'); el.innerHTML = ICONS.html(t); el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 2600); }
 
   // ---------- buttons ----------
-  const icons = () => { $('muteBtn').textContent = meta.mute ? '🔇' : '🔊'; $('musicBtn').classList.toggle('off', !meta.music || meta.mute); };
+  const icons = () => { $('muteBtn').innerHTML = ICONS.html(meta.mute ? '🔇' : '🔊'); $('musicBtn').classList.toggle('off', !meta.music || meta.mute); };
   $('muteBtn').onclick = () => { meta.mute = !meta.mute; saveMeta(); icons(); unlock(); setVolumes(); };
   $('musicBtn').onclick = () => { meta.music = !meta.music; saveMeta(); icons(); unlock(); setVolumes(); };
   $('menuBtn').onclick = () => openMenu();
@@ -536,12 +563,17 @@
   const persist = () => { if (S) { S.ts = Date.now(); save(KEY(S.mode), S); } };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); } else if (S && running) { const old = loadRun(S.mode); if (old && (Date.now() - old.ts) / 1000 > 30) { running = false; welcomeBack(old); if ($('away').hidden) resume(); } } });
   addEventListener('pagehide', persist);
+  const setFocusPause = (p) => { if (focusPause === p) return; focusPause = p; if (ac) setVolumes(); if (p) persist(); };
+  addEventListener('blur', () => setFocusPause(true));
+  addEventListener('focus', () => setFocusPause(false));
+  document.addEventListener('visibilitychange', () => setFocusPause(document.hidden));
+  addEventListener('pointerdown', () => setFocusPause(false), true);
 
   // ---------- main loop ----------
   let last = performance.now();
   function frame(ts) {
     const dt = Math.min(0.1, (ts - last) / 1000); last = ts; now += dt;
-    if (running && !adPause && S) {
+    if (running && !adPause && !focusPause && S) {
       S.time += dt; if (S.petCd > 0) S.petCd -= dt;
       const got = X.step(S, dt, E); secEarn += got;
       if (got > 0 && now - fx.sold > 0.35) { fx.sold = now; const z = T.zones.c; if (Math.random() < 0.35) pop(z[0] + z[2] * 0.7, z[1] + 4, '+' + money(got * 6), '#ffe066'); }
@@ -560,7 +592,7 @@
     let landed = false; for (const c of fx.coins) { c.t += dt; if (c.t >= c.life) landed = true; } fx.coins = fx.coins.filter((c) => c.t < c.life);
     if (landed) { const mp = document.querySelector('.pill.money'); mp.classList.remove('bump'); void mp.offsetWidth; mp.classList.add('bump'); }
     const showCombo = combo >= 5 && now - comboT < 0.8, ce = $('combo');
-    if (ce.hidden === showCombo) ce.hidden = !showCombo; if (showCombo) { const t = '🔥 ×' + combo + ' +' + Math.min(combo, 50) + '%'; if (ce.textContent !== t) ce.textContent = t; }
+    if (ce.hidden === showCombo) ce.hidden = !showCombo; if (showCombo) { const t = '🔥 ×' + combo + ' +' + Math.min(combo, 50) + '%'; setHTML(ce, t); }
     musicTick();
     if (S) draw();
     requestAnimationFrame(frame);
@@ -568,7 +600,7 @@
 
   // ---------- boot: straight into the shop ----------
   (async function boot() {
-    resize(); icons(); $('guideAv').textContent = T.guide.icon;
+    resize(); icons(); $('guideAv').innerHTML = ICONS.html(T.guide.icon); for (const el of document.querySelectorAll('#musicBtn, #menuBtn, .logo.big')) if (!el.id || el.id !== 'aIcon') el.innerHTML = ICONS.html(el.textContent);
     await Portal.init();
     meta = Object.assign(meta, load(MKEY) || {}); icons();
     Portal.loaded();

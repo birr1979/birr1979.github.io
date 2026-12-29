@@ -1,3 +1,4 @@
+@font-face { font-family: 'PixelUI'; src: url('pixel.ttf') format('truetype'); font-display: swap; }
 :root {
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
@@ -108,3 +109,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* big screens (full-screen on a desktop monitor): scale the UI with the scene so text is not tiny */
 @media (min-width: 1500px) and (min-height: 860px) { #hud, #icons, #guide, #panel, #toast, .box { zoom: 1.25; } }
 @media (min-width: 2200px) and (min-height: 1200px) { #hud, #icons, #guide, #panel, #toast, .box { zoom: 1.6; } }
+
+/* One look: pixel font (Jersey 10, OFL) for headings, numbers and buttons, to match the pixel scene; rounded font only for small help text. */
+.pill, .ib, .tab, .card .tx b, .card .cost, .gtx, .quest, .btn, .box h1, .stats b, #toast, #guide, .more { font-family: 'PixelUI', ui-rounded, 'Trebuchet MS', system-ui, sans-serif; font-weight: 400; letter-spacing: .03em; }
+/* Jersey 10 is drawn on a 10-unit grid: sizes of 20/30/40 px keep its pixels sharp */
+.pill { font-size: 20px; padding: 1px 10px; } .pill.money { font-size: 30px; padding: 0 12px; } .pill.money .plus { font-size: 30px; }
+.tab { font-size: 20px; } .card .tx b { font-size: 20px; } .card .cost { font-size: 20px; } .gtx { font-size: 20px; } .quest { font-size: 20px; padding: 2px 8px; }
+.btn { font-size: 20px; } .btn.main { font-size: 30px; } .box h1 { font-size: 40px; } .stats b { font-size: 30px; } #toast { font-size: 20px; } #guide { font-size: 20px; } .more { font-size: 20px; }
+.card .tx b i { font-family: ui-rounded, 'Trebuchet MS', system-ui, sans-serif; font-size: 12px; letter-spacing: 0; }
+.btn small { font-family: ui-rounded, 'Trebuchet MS', system-ui, sans-serif; letter-spacing: 0; }
+img.px { width: 1.15em; height: 1.15em; image-rendering: pixelated; vertical-align: -0.2em; display: inline-block; }
+.card .ic img.px { width: 34px; height: 34px; vertical-align: middle; }
+#guide .av img.px { width: 34px; height: 34px; }
+.ib img.px { width: 20px; height: 20px; vertical-align: middle; }
+.logo img.px { width: 64px; height: 64px; }
+.logo.big img.px { width: 84px; height: 84px; }
+.ib.off { text-decoration: none; }
+@media (max-height: 640px) { .card .ic img.px { width: 28px; height: 28px; } }
+
+/* Next stop card: fills the empty space under the upgrade list on wide screens */
+#next { display: none; }
+@media (min-aspect-ratio: 1/1) and (min-height: 560px) {
+  #next:not([hidden]) { display: block; flex: 0 0 auto; margin-top: auto; background: linear-gradient(160deg, var(--card), var(--edge)); border: 3px solid var(--edge); border-radius: 14px; padding: 10px 12px; }
+}
+#next .nlab { font-family: 'PixelUI', system-ui; font-size: 20px; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+#next .nrow { display: flex; gap: 10px; align-items: center; margin: 4px 0 8px; }
+#next .nic img.px { width: 52px; height: 52px; vertical-align: middle; }
+#next .ntx { display: flex; flex-direction: column; } #next .ntx b { font-family: 'PixelUI', system-ui; font-weight: 400; font-size: 30px; line-height: 1; }
+#next .ntx small { color: var(--muted); font-size: 13px; }
+#next .nfoot { display: flex; justify-content: space-between; margin-top: 5px; font-family: 'PixelUI', system-ui; font-size: 20px; color: var(--muted); } #next .nfoot span:last-child { color: var(--good); }
+#next.ready { animation: glow 1s ease-in-out infinite alternate; } #next.ready .nfoot span:first-child { color: var(--good); }
+#next .nstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+#next .nstats div { background: rgba(0, 0, 0, .25); border-radius: 8px; padding: 4px 6px; font-size: 12px; color: var(--muted); text-align: center; }
+#next .nstats b { display: block; font-family: 'PixelUI', system-ui; font-weight: 400; font-size: 20px; color: var(--text); }
+#next { cursor: pointer; }
+#toast { z-index: 9; }
