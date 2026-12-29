@@ -97,6 +97,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .quest { margin-top: 6px; font-size: 13px; font-weight: 800; color: var(--text); background: rgba(0, 0, 0, .25); border-radius: 8px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill.combo { color: #fff; background: #e85d04; }
 .pill.money.bump { animation: bump .25s ease-out; }
+.pill.money { position: relative; }
+.pill.money .plus { position: absolute; left: 100%; top: 50%; margin-left: 8px; color: #ffe066; font-size: 18px; font-weight: 900; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 2px 0 #2b1d3a, 0 0 6px rgba(0,0,0,.6); animation: plusUp 1.5s ease-out forwards; }
+@keyframes plusUp { 0% { opacity: 0; transform: translate(-6px, -50%) scale(.7); } 15% { opacity: 1; transform: translate(0, -50%) scale(1.15); }
+  70% { opacity: 1; transform: translate(0, -50%) scale(1); } 100% { opacity: 0; transform: translate(0, -130%) scale(1); } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.15); } 100% { transform: scale(1); } }
 #toast { top: calc(55% - 58px); bottom: auto; font-size: 14px; padding: 8px 14px; }
 @media (min-aspect-ratio: 1/1) { #toast { top: auto; bottom: calc(16px + var(--sab)); left: 28%; } }
+/* big screens (full-screen on a desktop monitor): scale the UI with the scene so text is not tiny */
+@media (min-width: 1500px) and (min-height: 860px) { #hud, #icons, #guide, #panel, #toast, .box { zoom: 1.25; } }
+@media (min-width: 2200px) and (min-height: 1200px) { #hud, #icons, #guide, #panel, #toast, .box { zoom: 1.6; } }

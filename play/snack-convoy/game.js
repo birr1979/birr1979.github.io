@@ -252,7 +252,7 @@
     const gx = fx.gold.x, gy = fx.gold.y; fx.gold = null; meta.seenGold = 1; saveMeta();
     const inc = Math.max(rate(), X.income(S, E));
     if (inc > 2 && Math.random() < 0.5) { S.boostT = 25; S.boostM = 3; pop(gx, gy, T.names.boost || 'Rush! ×3 money', '#ffe066', true); }
-    else { const m = Math.max(25, inc * 45, S.money * 0.04); X.step(S, 0, E); S.money += m; S.earned += m; secEarn += m; pop(gx, gy, '+' + money(m), '#ffe066', true); }
+    else { const m = Math.max(25, inc * 45, S.money * 0.04); X.step(S, 0, E); S.money += m; S.earned += m; secEarn += m; pop(gx, gy, '+' + money(m), '#ffe066', true); holdMoney(m); }
     SFX.big(); buzz(25); const [x, y] = zoneCss([gx, gy, 0, 0]); burst(26, x, y, ['#ffe066', '#fff', '#ffb703']); flyCoins([gx, gy, 0, 0], 10);
     S.nextGold = 50 + Math.random() * 50;
   }
@@ -413,7 +413,7 @@
     let q = quest(S.q || 0);
     if (questHave(q) >= q[1]) {
       const reward = Math.max(15, Math.round(Math.max(rate(), X.income(S, E)) * 30 + S.money * 0.02));
-      S.money += reward; S.earned += reward; S.q = (S.q || 0) + 1;
+      S.money += reward; S.earned += reward; S.q = (S.q || 0) + 1; holdMoney(reward);
       const z = T.zones.b; pop(z[0] + z[2] / 2, z[1] + 30, '🎯 +' + money(reward), '#ffe066', true); SFX.big(); buzz(20); flyCoins(z, 6);
       toast('🎯 Done: ' + questText(q)); q = quest(S.q);
     }
@@ -422,9 +422,20 @@
   }
 
   // ---------- HUD ----------
+  // A bonus (gold, quest) is added at once, but the counter waits for the flying coins, then counts up and shows +amount.
+  let held = null;
+  function holdMoney(m) { held = { m: (held ? held.left() : 0) + m, t0: now, shown: false, left() { const k = Math.min(1, Math.max(0, (now - this.t0 - (reduceMotion ? 0 : 0.9)) / 0.6)); return this.m * (1 - k); } }; }
+  function heldTick() {
+    if (!held) return;
+    if (!held.shown && now - held.t0 >= (reduceMotion ? 0 : 0.9)) {
+      held.shown = true; const mp = document.querySelector('.pill.money'), b = document.createElement('span');
+      b.className = 'plus'; b.textContent = '+' + money(held.m); mp.appendChild(b); setTimeout(() => b.remove(), 1500);
+    }
+    const left = held.left(); $('money').textContent = money(Math.max(0, S.money - left)); if (left <= 0) held = null;
+  }
   function rate() { return recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0; }
   function hud() {
-    $('money').textContent = money(S.money);
+    if (held) heldTick(); else $('money').textContent = money(S.money);
     $('rate').textContent = '+' + money(Math.max(rate(), X.income(S, E))) + '/s';
     $('clock').textContent = (S.mode === 'endless' ? '∞ ' : '⏱ ') + clock(S.done ? S.doneTime : S.time);
     $('boost').hidden = !(S.boostT > 0); if (S.boostT > 0) $('boost').textContent = `×${S.boostM} ${Math.ceil(S.boostT)}s`;
@@ -468,7 +479,7 @@
     const old = fresh ? null : loadRun(m);
     if (fresh || !old || (old.done && !keep)) { if (S && S.time > 60) await Portal.midgame(); S = X.newState(m); save(KEY(m), S); }
     else S = Object.assign(X.newState(m), old);
-    meta.last = m; saveMeta(); recent.length = 0; fx.gold = null; fx.pops = []; listKey = '';
+    meta.last = m; saveMeta(); recent.length = 0; held = null; fx.gold = null; fx.pops = []; listKey = '';
     hush(); setTab(0);
     if (S.tut < 5) setTut(S.tut); else if (!fresh && old) welcomeBack(old);
     resume();
@@ -545,6 +556,7 @@
     for (const p of fx.pops) p.t += dt; fx.pops = fx.pops.filter((p) => p.t < p.life);
     for (const b of fx.bits) { b.x += b.vx; b.y += b.vy; b.vy += 0.35; b.life -= dt; } fx.bits = fx.bits.filter((b) => b.life > 0);
     if (fx.shake > 0) fx.shake = Math.max(0, fx.shake - dt * 10);
+    if (held && S) heldTick();
     let landed = false; for (const c of fx.coins) { c.t += dt; if (c.t >= c.life) landed = true; } fx.coins = fx.coins.filter((c) => c.t < c.life);
     if (landed) { const mp = document.querySelector('.pill.money'); mp.classList.remove('bump'); void mp.offsetWidth; mp.classList.add('bump'); }
     const showCombo = combo >= 5 && now - comboT < 0.8, ce = $('combo');
