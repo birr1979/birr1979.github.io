@@ -43,6 +43,82 @@
     R(g, x, y + 1, 5, 3, '#f4a340'); R(g, x, y + 2, 5, 1, k % 2 ? '#5ee08a' : '#6b3a1f'); R(g, x + 1, y, 3, 1, '#f4a340');
   }
 
+  // Each convoy expansion takes the stand somewhere new (endless mode goes all the way to space).
+  // sky bands top to bottom, what stands on the horizon, light (sun/low/moon/earth/none), ground style
+  const LOC = [
+    { sky: ['#6ec6ff', '#7ccbff', '#8bd1ff', '#9ad7ff', '#aadcff'], back: 'city', light: 'sun' },
+    { sky: ['#6ec6ff', '#7ccbff', '#8bd1ff', '#9ad7ff', '#aadcff'], back: 'city', light: 'sun' },
+    { sky: ['#74c8ff', '#83cfff', '#93d6ff', '#a3dcff', '#b3e2ff'], back: 'mall', light: 'sun' },
+    { sky: ['#5ab9ff', '#6cc2ff', '#80cbff', '#94d4ff', '#a8ddff'], back: 'fair', light: 'sun' },
+    { sky: ['#ff8a80', '#ff9e80', '#ffb380', '#ffc890', '#ffdca8'], back: 'tall', light: 'low' },
+    { sky: ['#ff6f61', '#ff8a5c', '#ffa45c', '#ffbd6b', '#ffd27f'], back: 'desert', light: 'low', plaza: ['#e8c28e', '#d6aa72'] },
+    { sky: ['#4fb0ff', '#62b9ff', '#76c2ff', '#8acbff', '#9ed4ff'], back: 'airport', light: 'sun', plaza: ['#cfd5dc', '#b7bec8'] },
+    { sky: ['#0d1838', '#132048', '#1a2a58', '#213468', '#293f78'], back: 'stadium', light: 'moon', plaza: ['#4f9d4a', '#468c42'] },
+    { sky: ['#7fd0ff', '#8dd6ff', '#9bdcff', '#a9e2ff', '#b7e8ff'], back: 'sea', light: 'sun', plaza: ['#c99a6b', '#b5875a'], deck: true },
+    { sky: ['#04050d', '#070916', '#0a0d1f', '#0d1128', '#111632'], back: 'moon', light: 'earth', plaza: ['#9aa0ab', '#868c98'], road: ['#2a2d36', '#7cf0ff'] },
+    { sky: ['#160830', '#240c45', '#36115c', '#4b1670', '#621d82'], back: 'galaxy', light: 'planet', plaza: ['#3a3550', '#2e2a42'], road: ['#1b1830', '#ff6fd8'] },
+  ];
+  // truck paint by menu: body, stripe, roof trim, rainbow stripe
+  const PAINT = [['#ffcf3f', '#ff6f61', '#ffcf3f'], ['#ff7b54', '#ffffff', '#ff9a76'], ['#2ec4b6', '#ffcf3f', '#5fe0d3'],
+    ['#9b6bff', '#ff6fd8', '#b796ff'], ['#f0a500', '#7a4a00', '#ffe27a'], ['#e8ecf5', '#7cc7ff', '#ffffff', true]];
+  const stars = (g, t, n, top, bot) => { for (let i = 0; i < n; i++) { const x = hash(i * 7 + 3) * 180, y = top + hash(i * 13 + 5) * (bot - top);
+    R(g, x, y, 1, 1, Math.sin(t * 2 + i) > 0.6 ? '#ffffff' : 'rgba(255,255,255,.55)'); } };
+  function skyline(g, base, hmax, c1, c2, lit, seed) {
+    for (let i = 0, x = -4; x < 184; i++) { const w = 12 + Math.floor(hash(i + seed) * 12), h = 12 + Math.floor(hash(i + seed + 40) * hmax), c = i % 2 ? c1 : c2;
+      R(g, x, base - h, w, h, c);
+      for (let wy = base - h + 3; wy < base - 4; wy += 5) for (let wx = x + 2; wx < x + w - 2; wx += 4) if (hash(wx * 31 + wy) > 0.35) R(g, wx, wy, 2, 2, lit);
+      x += w + 1; }
+  }
+  function bunting(g, t, y) { const C = ['#ff6f61', '#ffcf3f', '#5ee08a', '#7cc7ff', '#b388eb'];
+    R(g, 0, y, 180, 1, '#5b4a3a'); for (let i = 0; i < 18; i++) { const x = 2 + i * 10, sw = Math.round(Math.sin(t * 3 + i)); R(g, x + sw, y + 1, 5, 2, C[i % 5]); R(g, x + 1 + sw, y + 3, 3, 1, C[i % 5]); R(g, x + 2 + sw, y + 4, 1, 1, C[i % 5]); } }
+  function backdrop(g, t, L) {
+    for (let i = 0; i < 5; i++) R(g, 0, i * 12, 180, 12, L.sky[i]);
+    if (L.light === 'sun') disc(g, 150, 18, 7, '#fff3b0');
+    else if (L.light === 'low') { disc(g, 140, 44, 13, 'rgba(255,240,180,.5)'); disc(g, 140, 44, 10, '#fff0b0'); }
+    else if (L.light === 'moon') { stars(g, t, 40, 2, 40); disc(g, 150, 16, 6, '#f4f1de'); disc(g, 152, 14, 5, L.sky[0]); }
+    else if (L.light === 'earth') { stars(g, t, 70, 2, 52); disc(g, 146, 20, 11, '#2f7fd6'); R(g, 138, 15, 7, 4, '#5ec46a'); R(g, 147, 22, 8, 5, '#5ec46a'); R(g, 141, 26, 4, 2, '#5ec46a'); disc(g, 150, 12, 3, 'rgba(255,255,255,.5)'); }
+    else if (L.light === 'planet') { stars(g, t, 90, 2, 56);
+      for (let i = 0; i < 3; i++) disc(g, 40 + i * 50, 20 + i * 6, 16 - i * 3, `rgba(255,111,216,${0.08 + i * 0.03})`);
+      disc(g, 146, 22, 10, '#ff9f68'); R(g, 136, 21, 20, 2, '#ffd3a8'); R(g, 130, 22, 32, 1, '#ffe7c7'); R(g, 133, 21, 3, 1, '#ffe7c7'); R(g, 156, 23, 3, 1, '#ffe7c7');
+      const k = (t * 0.35) % 1; if (k < 0.3) { const sx = 20 + k * 300, sy = 6 + k * 60; R(g, sx, sy, 3, 1, '#fff'); R(g, sx - 5, sy - 1, 5, 1, 'rgba(255,255,255,.5)'); } }
+    if (L.light === 'sun' || L.light === 'low') { cloud(g, ((t * 3) % 230) - 30, 14, '#ffffff'); cloud(g, ((t * 2 + 120) % 230) - 30, 28, L.light === 'low' ? '#ffe0c8' : '#eef8ff'); }
+    const B = L.back;
+    if (B === 'city') skyline(g, 60, 26, '#8fb0d2', '#7c9cc0', '#d8e9f7', 50);
+    else if (B === 'mall') { skyline(g, 60, 14, '#9fbcd9', '#8eaccb', '#e1eefa', 70);
+      R(g, 30, 30, 120, 30, '#f2e6d0'); R(g, 30, 30, 120, 4, '#ff6f61'); for (let x = 36; x < 146; x += 12) R(g, x, 40, 8, 14, '#9ed9ff'); R(g, 72, 34, 36, 6, '#2b2140'); text(g, 'FOOD COURT', 90, 35, '#ffcf3f'); bunting(g, t, 30); }
+    else if (B === 'fair') { skyline(g, 60, 12, '#9fbcd9', '#8eaccb', '#e1eefa', 90);
+      const cx = 112, cy = 27, a0 = t * 0.4; R(g, cx - 1, cy, 2, 28, '#7a5230'); R(g, cx - 10, cy + 26, 20, 2, '#7a5230');
+      for (let i = 0; i < 8; i++) { const a = a0 + i * Math.PI / 4, x = cx + Math.cos(a) * 20, y = cy + Math.sin(a) * 20;
+        for (let k = 1; k < 10; k++) R(g, cx + Math.cos(a) * k * 2, cy + Math.sin(a) * k * 2, 1, 1, '#ffffff'); R(g, x - 2, y, 5, 4, ['#ff6f61', '#ffcf3f', '#5ee08a', '#7cc7ff'][i % 4]); }
+      for (const [x, c] of [[24, '#ff6f61'], [56, '#b388eb'], [158, '#5ee08a']]) { for (let i = 0; i < 6; i++) R(g, x - 12 + i * 4, 42 + Math.abs(3 - i) * 2, 4, 18 - Math.abs(3 - i) * 2, i % 2 ? '#ffffff' : c); R(g, x - 1, 36, 2, 6, '#7a5230'); }
+      bunting(g, t, 8); }
+    else if (B === 'tall') skyline(g, 60, 44, '#6b5a8a', '#5a4b78', Math.floor(t) % 2 ? '#ffe680' : '#ffd060', 120);
+    else if (B === 'desert') { for (const [x, w, h, c] of [[-10, 60, 26, '#c8644a'], [40, 40, 16, '#b5563f'], [100, 70, 32, '#c8644a'], [150, 40, 20, '#b5563f']]) { R(g, x, 60 - h, w, h, c); R(g, x, 60 - h, w, 3, '#e07c5c'); }
+      for (const x of [30, 128]) { R(g, x, 44, 3, 16, '#3f8f4a'); R(g, x - 3, 48, 3, 2, '#3f8f4a'); R(g, x - 3, 44, 2, 5, '#3f8f4a'); R(g, x + 3, 50, 3, 2, '#3f8f4a'); R(g, x + 5, 46, 2, 5, '#3f8f4a'); } }
+    else if (B === 'airport') { skyline(g, 60, 8, '#a9c3dd', '#98b5d2', '#e8f2fb', 150);
+      R(g, 24, 22, 6, 38, '#d9dee5'); R(g, 18, 16, 18, 8, '#2b2140'); R(g, 19, 17, 16, 5, '#7cc7ff'); R(g, 60, 46, 100, 14, '#e8edf3'); for (let x = 64; x < 158; x += 8) R(g, x, 49, 6, 6, '#7cc7ff');
+      const k = (t * 0.08) % 1, px = -30 + k * 240, py = 34 - k * 22; R(g, px, py, 22, 4, '#ffffff'); R(g, px + 18, py - 1, 5, 3, '#ffffff'); R(g, px + 1, py - 4, 4, 4, '#ff6f61'); R(g, px + 8, py + 2, 8, 2, '#c9d1da'); R(g, px + 20, py + 1, 2, 1, '#2b2140'); }
+    else if (B === 'stadium') { R(g, 10, 32, 160, 28, '#2f3a5c'); R(g, 10, 32, 160, 3, '#ffcf3f'); for (let y = 37; y < 58; y += 4) for (let x = 12; x < 168; x += 3) R(g, x, y, 2, 2, ['#ff6f61', '#7cc7ff', '#ffffff', '#ffcf3f'][Math.floor(hash(x * 5 + y + Math.floor(t * 4)) * 4)]);
+      for (const x of [16, 162]) { R(g, x, 10, 2, 22, '#8a93a6'); R(g, x - 5, 6, 12, 5, '#fffbe0'); R(g, x - 8, 11, 18, 10, 'rgba(255,251,224,.12)'); }
+      const k = (t * 0.5) % 1, fx = 60 + Math.floor(t * 0.5) % 3 * 30; if (k > 0.2) for (let i = 0; i < 10; i++) { const a = i * 0.63, d = (k - 0.2) * 22; R(g, fx + Math.cos(a) * d, 16 + Math.sin(a) * d, 1, 1, ['#ffcf3f', '#ff6fd8', '#7cf0ff'][i % 3]); } }
+    else if (B === 'sea') { R(g, 0, 42, 180, 18, '#2f8fd8'); for (let y = 44; y < 60; y += 4) for (let x = 0; x < 180; x += 12) R(g, x + ((t * 8 + y * 3) % 12), y, 5, 1, '#7fd0ff');
+      const sx = 100 + Math.sin(t * 0.2) * 20; R(g, sx, 30, 60, 10, '#ffffff'); R(g, sx + 4, 24, 46, 6, '#f2f4f8'); R(g, sx + 10, 18, 30, 6, '#ffffff'); R(g, sx, 38, 60, 3, '#1d3557'); for (let x = sx + 6; x < sx + 50; x += 6) R(g, x, 26, 3, 2, '#7cc7ff'); R(g, sx + 18, 12, 6, 6, '#ff6f61');
+      for (let i = 0; i < 3; i++) { const gx = (t * (6 + i * 2) + i * 60) % 200 - 10, gy = 14 + i * 7 + Math.sin(t * 3 + i) * 2; R(g, gx, gy, 2, 1, '#fff'); R(g, gx + 3, gy, 2, 1, '#fff'); R(g, gx + 2, gy + 1, 1, 1, '#fff'); } }
+    else if (B === 'moon') { R(g, 0, 50, 180, 10, '#6f7482'); for (const [x, r] of [[20, 4], [70, 3], [120, 5], [160, 3]]) disc(g, x, 55, r, '#5a5f6c');
+      R(g, 30, 34, 40, 16, '#c9ced8'); disc(g, 50, 34, 14, '#c9ced8'); R(g, 36, 30, 28, 2, '#7cf0ff'); R(g, 100, 38, 30, 12, '#b7bdc9'); R(g, 112, 24, 2, 14, '#8a93a6'); disc(g, 113, 22, 3, '#ff6f61'); }
+    else if (B === 'galaxy') { for (let i = 0; i < 5; i++) { const x = 10 + i * 38, h = 14 + (i % 2) * 8; R(g, x, 60 - h, 22, h, '#2a2244'); R(g, x, 60 - h, 22, 1, '#ff6fd8'); for (let y = 60 - h + 3; y < 58; y += 4) R(g, x + 3, y, 16, 1, Math.floor(t * 2 + i) % 2 ? '#7cf0ff' : '#5ab0ff'); } }
+  }
+  function ground(g, t, L) {
+    const [p1, p2] = L.plaza || ['#e6d6b8', '#d8c6a4'];
+    R(g, 0, 63, 180, 79, p1);
+    if (L.deck) for (let y = 66; y < 140; y += 6) R(g, 0, y, 180, 1, p2);
+    else { for (let y = 66; y < 140; y += 8) R(g, 0, y, 180, 1, p2); for (let y = 66, r = 0; y < 140; y += 8, r++) for (let x = (r % 2) * 8; x < 180; x += 16) R(g, x, y, 1, 8, p2); }
+    const [rd, line] = L.road || ['#4a4f5a', '#e9e3d0'];
+    R(g, 0, 136, 180, 6, L.road ? '#3a3f4c' : '#bfb3a0'); R(g, 0, 141, 180, 2, L.road ? line : '#8e8473');
+    R(g, 0, 143, 180, 57, rd);
+    for (let x = 0; x < 180; x += 16) R(g, x + 4, 190, 8, 2, line);
+  }
+
   window.THEME = {
     id: 'snack-convoy', title: 'Snack Convoy', logo: '🚚',
     tagline: 'Grow one little food truck into a whole convoy. Prep, grill, serve, repeat.',
@@ -103,26 +179,12 @@
 
     draw(g, v) {
       const t = v.t;
-      // sky and city
-      const sky = ['#6ec6ff', '#7ccbff', '#8bd1ff', '#9ad7ff', '#aadcff'];
-      for (let i = 0; i < 5; i++) R(g, 0, i * 12, 180, 12, sky[i]);
-      disc(g, 150, 18, 7, '#fff3b0');
-      cloud(g, ((t * 3) % 230) - 30, 14, '#ffffff'); cloud(g, ((t * 2 + 120) % 230) - 30, 28, '#eef8ff');
-      for (let i = 0, x = -4; x < 184; i++) { const w = 12 + Math.floor(hash(i + 50) * 12), h = 12 + Math.floor(hash(i + 90) * 26), c = i % 2 ? '#8fb0d2' : '#7c9cc0';
-        R(g, x, 60 - h, w, h, c);
-        for (let wy = 60 - h + 3; wy < 56; wy += 5) for (let wx = x + 2; wx < x + w - 2; wx += 4) if (hash(wx * 31 + wy) > 0.35) R(g, wx, wy, 2, 2, '#d8e9f7');
-        x += w + 1; }
+      const ex = v.expand, L = LOC[Math.min(ex, LOC.length - 1)];
+      backdrop(g, t, L);
       // far road with the rest of the convoy
       R(g, 0, 56, 180, 7, '#6b7480'); for (let x = 0; x < 180; x += 10) R(g, x + ((t * 6) % 10), 59, 4, 1, '#c9d1da');
       if (v.done) hq(g, t);
-      // plaza
-      R(g, 0, 63, 180, 79, '#e6d6b8');
-      for (let y = 66; y < 140; y += 8) R(g, 0, y, 180, 1, '#d8c6a4');
-      for (let y = 66, r = 0; y < 140; y += 8, r++) for (let x = (r % 2) * 8; x < 180; x += 16) R(g, x, y, 1, 8, '#d8c6a4');
-
-      R(g, 0, 136, 180, 6, '#bfb3a0'); R(g, 0, 141, 180, 2, '#8e8473');
-      R(g, 0, 143, 180, 57, '#4a4f5a');
-      for (let x = 0; x < 180; x += 16) R(g, x + 4, 190, 8, 2, '#e9e3d0');
+      ground(g, t, L);
       v.snap(); // background done: its edge columns fill wide screens
       // the convoy: the first trucks park on the far road (driving in when bought), the rest cruise past
       if (v.expand < arrived.length) arrived.length = v.expand;
@@ -157,8 +219,10 @@
 
       // the truck (B)
       const bp = v.pB < 0.35 || v.helpB > 0;
-      R(g, 80, 66, 72, 60, '#ffcf3f'); R(g, 150, 80, 24, 46, '#ffcf3f');
-      R(g, 80, 112, 94, 6, '#ff6f61'); R(g, 79, 66, 1, 60, '#2b2140'); R(g, 80, 65, 72, 1, '#2b2140'); R(g, 152, 79, 22, 1, '#2b2140'); R(g, 174, 80, 1, 46, '#2b2140');
+      const P = PAINT[Math.min(PAINT.length - 1, Math.floor(v.menu / 3))];
+      R(g, 80, 66, 72, 60, P[0]); R(g, 150, 80, 24, 46, P[0]); R(g, 80, 66, 72, 3, P[2]); R(g, 150, 80, 24, 3, P[2]);
+      if (P[3]) for (let i = 0; i < 16; i++) R(g, 80 + i * 6, 112, 6, 6, `hsl(${(i * 24 + t * 120) % 360},90%,62%)`); else R(g, 80, 112, 94, 6, P[1]);
+      if (v.menu >= 12 && Math.floor(t * 3) % 2) { sparkle(g, 84, 70, 1, '#fff'); sparkle(g, 168, 86, 1, '#fff'); } else if (v.menu >= 12) sparkle(g, 146, 120, 1, '#fff'); R(g, 79, 66, 1, 60, '#2b2140'); R(g, 80, 65, 72, 1, '#2b2140'); R(g, 152, 79, 22, 1, '#2b2140'); R(g, 174, 80, 1, 46, '#2b2140');
       R(g, 157, 84, 15, 12, '#9ed9ff'); R(g, 159, 85, 3, 6, '#d6f0ff');
       R(g, 172, 108, 3, 4, '#fff7c2');
       // roof sign
