@@ -1593,7 +1593,7 @@ function updateCamera(dt) {
     const sh = S.shot, rp = S.rp, b = ball.position, s = rp.side;
     const late = rp.t > sh.t0 + sh.T * 0.45;
     if (!late && sh.by === 'them') { pos = _c.set(0.9 * s, 1.9, -6.4); look = _l.set(0, 1.0, 8); fov = 44; } // their run-up seen from behind your keeper
-    else if (!late) { pos = _c.set(1.6 * s, 0.55, SPOT + 3.4); look = _l.set(b.x * 0.6, 1.0, b.z - 4); fov = 38; }
+    else if (!late) { pos = _c.set(2.5, 0.8, SPOT + 3.6); look = _l.set(b.x * 0.6, 1.0, b.z - 4); fov = 38; } // always on the side away from the run-up, so the taker never runs through the camera
     else if (sh.kind === 'goal') { pos = _c.set(clamp(gx(sh.u) * 0.4, -2, 2), 2.3, -6.8); look = _l.set(b.x * 0.4, 0.9, 6); fov = 44; }
     else { pos = _c.set(7.2 * s, 1.25, 3.2); look = _l.set(gx(sh.u) * 0.6, 0.95, 0.3); fov = 46; }
     if (late !== rp.late) { rp.late = late; snap = true; }

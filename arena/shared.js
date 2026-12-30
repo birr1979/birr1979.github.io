@@ -583,6 +583,7 @@ export function autoNext(btn, secs = 8) {
 export function popText(text) {
   let box = $('pop');
   if (!box) { box = document.createElement('div'); box.id = 'pop'; document.body.appendChild(box); }
+  if (box.firstChild && box.firstChild.textContent === text) return; // same message still showing: don't stack a copy
   const d = document.createElement('div'); d.textContent = text; box.prepend(d);
   setTimeout(() => d.remove(), 1400); while (box.children.length > 2) box.lastChild.remove();
 }

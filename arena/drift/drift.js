@@ -351,7 +351,8 @@ function makeCar(look) {
   const box = (w, h, d, mat, x, y, z, rx) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx);
   add(shellGeo, paint); add(canopyGeo, glass); add(roofGeo, paint); add(stripeGeo, new THREE.MeshStandardMaterial({ color: look.accent, emissive: look.accent, emissiveIntensity: 0.25, roughness: 0.4 }));
   box(1.7, 0.07, 0.4, dark, 0, 0.22, -2.45); box(2.16, 0.14, 2, dark, 0, 0.24, 0);                                 // splitter, floor
-  for (let k = -2; k <= 2; k++) box(0.05, 0.26, 0.45, dark, k * 0.3, 0.3, 2.3);                                  // diffuser
+  box(1.86, 0.34, 0.08, dark, 0, 0.36, 2.46);                                                                  // rear valance (the diffuser sits inside it)
+  for (let k = -2; k <= 2; k++) box(0.05, 0.2, 0.3, dark, k * 0.3, 0.33, 2.3);                                  // diffuser fins
   const head = new THREE.MeshBasicMaterial({ color: bright(0xffffff, 3) }), tail = new THREE.MeshBasicMaterial({ color: bright(0xff2040, 3) });
   for (const s of [-1, 1]) {
     const h = box(0.5, 0.07, 0.12, head, s * 0.68, 0.52, -2.3); h.rotation.set(0.15, -s * 0.35, -s * 0.12);      // slim headlights
