@@ -1118,7 +1118,7 @@ function resolve() {
   S.phase = 'result'; S.phaseT = clock;
   // Slow-motion replay of the moments worth seeing again: your goals and saves, woodwork, and the kick that settles the match.
   const big = decided() !== null;
-  S.wantReplay = (sh.by === 'me' && scored) || (sh.by === 'them' && kind === 'save') || kind === 'post' || big;
+  S.wantReplay = (sh.by === 'me' && corner) || (sh.by === 'them' && kind === 'save') || kind === 'post' || big; // only the big moments (top-corner goals, your saves, woodwork, the decider): routine goals keep the shootout moving
   renderHud();
 }
 
@@ -1593,7 +1593,7 @@ function updateCamera(dt) {
     const sh = S.shot, rp = S.rp, b = ball.position, s = rp.side;
     const late = rp.t > sh.t0 + sh.T * 0.45;
     if (!late && sh.by === 'them') { pos = _c.set(0.9 * s, 1.9, -6.4); look = _l.set(0, 1.0, 8); fov = 44; } // their run-up seen from behind your keeper
-    else if (!late) { pos = _c.set(2.5, 0.8, SPOT + 3.6); look = _l.set(b.x * 0.6, 1.0, b.z - 4); fov = 38; } // always on the side away from the run-up, so the taker never runs through the camera
+    else if (!late) { pos = _c.set(0.9, 1.15, SPOT + 6.5); look = _l.set(b.x * 0.4, 1.0, 4); fov = 40; } // low behind the taker: the whole run-up stays in frame and never passes the lens
     else if (sh.kind === 'goal') { pos = _c.set(clamp(gx(sh.u) * 0.4, -2, 2), 2.3, -6.8); look = _l.set(b.x * 0.4, 0.9, 6); fov = 44; }
     else { pos = _c.set(7.2 * s, 1.25, 3.2); look = _l.set(gx(sh.u) * 0.6, 0.95, 0.3); fov = 46; }
     if (late !== rp.late) { rp.late = late; snap = true; }
