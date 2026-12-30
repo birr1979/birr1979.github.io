@@ -384,6 +384,12 @@ function makeCar(look) {
   return { group: g, wheels, tail: tl, glow };
 }
 
+function setFade(c, f) { // 1 = solid, 0 = hidden; materials only switch to transparent while fading
+  if (c.fade === f) return; c.fade = f;
+  c.mats ||= (() => { const m = new Set(); c.group.traverse((o) => o.material && m.add(o.material)); return [...m].map((mat) => ({ mat, op: mat.opacity, tr: mat.transparent })); })();
+  c.group.visible = f > 0.03;
+  for (const { mat, op, tr } of c.mats) { const t = tr || f < 0.99; if (mat.transparent !== t) { mat.transparent = t; mat.needsUpdate = true; } mat.opacity = op * (f < 0.99 ? f : 1); mat.depthWrite = tr ? mat.depthWrite : f >= 0.99; }
+}
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3();
 function newCar(look, isPlayer, skill) {
   const m = makeCar(look);
@@ -783,6 +789,7 @@ function updateCamera(dt) {
     camLook.lerp(lead.pos, 1 - Math.exp(-5 * dt));
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    for (const o of cars) setFade(o, 1);
     camera.fov = damp(camera.fov, 60, 3, dt);
     camera.updateProjectionMatrix();
     return;
@@ -806,6 +813,9 @@ function updateCamera(dt) {
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; shake = Math.max(0, shake - dt * 1.5); }
   camera.lookAt(camLook);
+  // Rivals between the chase camera and your car turn see-through (and vanish right at the lens), so your own car always stays clear.
+  const dMe = player.group.position.distanceTo(camera.position);
+  for (const o of cars) if (o !== player) { const d = o.group.position.distanceTo(camera.position); setFade(o, damp(o.fade ?? 1, d < 4.6 ? 0 : d < dMe - 0.6 ? 0.3 : 1, 12, dt)); }
   const fov = 58 + 12 * clamp(c.speed / VMAX, 0, 1) + (c.boostT > 0 ? 9 : 0);
   camera.fov = damp(camera.fov, fov, 4, dt);
   camera.updateProjectionMatrix();
