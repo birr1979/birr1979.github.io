@@ -83,6 +83,21 @@
           <label>Parent's promise <textarea id="parentPromise" rows="2"></textarea></label>
         </section>
 
+        <section class="card" id="signCard">
+          <div class="row between"><h2>✍️ Sign the rules together</h2><span id="signStatus" class="muted small"></span></div>
+          <p class="muted small">Read the rules above out loud together. Then you both sign with a finger, stylus or mouse. You can also sign on the phone in the Our Rules tab.</p>
+          <div class="sig">
+            <div class="row between"><strong id="childSigLabel">Nati's signature</strong><button type="button" class="link small" data-clear="childSig">Clear</button></div>
+            <canvas id="childSig" class="pad"></canvas>
+          </div>
+          <div class="sig">
+            <div class="row between"><strong>Parent's signature</strong><button type="button" class="link small" data-clear="parentSig">Clear</button></div>
+            <canvas id="parentSig" class="pad"></canvas>
+          </div>
+          <button type="button" id="agree" class="btn primary">We agree ✍️</button>
+          <span id="signMsg" class="muted small"></span>
+        </section>
+
         <div class="savebar">
           <span id="saveMsg" class="muted small"></span>
           <button type="submit" class="btn primary">Save changes</button>
