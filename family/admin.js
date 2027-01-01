@@ -48,7 +48,7 @@ onAuthStateChanged(auth, async (user) => {
   $("whoName").textContent = user.email;
   let found;
   try {
-    found = await getDocs(query(collection(db, "families"), where("owner", "==", user.uid)));
+    found = await getDocs(collection(db, "families"));
   } catch (e) {
     // The database only lets the family's admin account in.
     show("noFamily", false);
@@ -57,7 +57,10 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
   if (found.empty) { show("noFamily", true); return; }
-  openFamily(found.docs[0].id, found.docs[0].data());
+  // Both parent accounts share one family: prefer the one this account created, else the oldest.
+  const docs = [...found.docs].sort((a, b) => (a.data().createdAt || 0) - (b.data().createdAt || 0));
+  const pick = docs.find((d) => d.data().owner === user.uid) || docs[0];
+  openFamily(pick.id, pick.data());
 });
 
 $("createFamily").onclick = async () => {
