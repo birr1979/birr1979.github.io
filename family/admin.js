@@ -135,6 +135,7 @@ function stateColor(state) {
   if (/^On break/.test(state)) return "amber";
   if (/^Ready/.test(state)) return "blue";
   if (/^Done/.test(state)) return "red";
+  if (/^Session paused/.test(state)) return "amber";
   if (/paused/i.test(state)) return "purple";
   return "teal"; // an activity such as Homework
 }
