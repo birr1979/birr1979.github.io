@@ -1,0 +1,17 @@
+{
+  "name": "Family Phone Time",
+  "short_name": "Family Time",
+  "description": "Parent admin for Nati Time: game time, schedule, websites and family rules.",
+  "id": "/family/",
+  "start_url": "/family/",
+  "scope": "/family/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1b2a",
+  "theme_color": "#0d1b2a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,13 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, setDoc, updateDoc, collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => { $(id).hidden = !on; };
 
 if (firebaseConfig.projectId.startsWith("FIREBASE_")) {
-  document.querySelector("main").innerHTML = '<section class="card center"><h1>Almost ready</h1><p>The Firebase settings haven\'t been added to this page yet.</p></section>';
+  document.querySelector("main").innerHTML = '<section class="panel hero"><h1>Almost ready</h1><p>The Firebase settings haven\'t been added to this page yet.</p></section>';
   throw new Error("Firebase config missing");
 }
 
@@ -15,7 +15,6 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Same defaults as the iPhone app.
 // Generic starting values only. A family's real settings come from its own phone and saved config.
 const DEFAULT_LIMITS = {
   childName: "Your child", gameLabel: "Games", sessionMinutes: 30, dailyMaxMinutes: 60, breakMinutes: 60,
@@ -27,35 +26,67 @@ const DEFAULT_ACTIVITIES = [
   { name: "Homework", emoji: "📚", weekdays: [2, 3, 4, 5, 6], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true },
 ].map((a) => ({ id: crypto.randomUUID().toUpperCase(), ...a }));
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DURATIONS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
 let familyId = null;
-let saved = null;       // last config saved from the web
+let saved = null;        // last config saved from the web
 let deviceConfig = null; // what the phone reported
 let formLoaded = false;
+let baseline = "";       // form state when last loaded or saved, to detect unsaved changes
+let lastStatus = null;
 
-$("signIn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => alert(e.message));
+// ---------- Feedback ----------
+function toast(text, kind = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + kind; t.textContent = text;
+  $("toasts").append(t);
+  setTimeout(() => t.remove(), 3600);
+}
+
+function confirmBox(title, text, okLabel) {
+  return new Promise((resolve) => {
+    $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmOk").textContent = okLabel;
+    const d = $("confirm");
+    d.returnValue = "";
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true });
+    d.showModal();
+  });
+}
+
+async function busy(button, fn) {
+  button.disabled = true;
+  try { await fn(); } catch (e) { console.error(e); toast("Couldn't save. Check your connection and try again.", "warn"); }
+  finally { button.disabled = false; }
+}
+
+// ---------- Sign-in ----------
+$("signIn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => {
+  if (e.code !== "auth/popup-closed-by-user") toast(e.message, "warn");
+});
 // Signing out reloads the page so nothing from the previous account stays on screen.
 $("signOut").onclick = () => signOut(auth).then(() => location.reload());
 
 let currentUid;
-
 onAuthStateChanged(auth, async (user) => {
   // A different account (or a sign-out) after one was loaded: start clean.
   if (currentUid !== undefined && currentUid !== (user ? user.uid : null)) { location.reload(); return; }
   currentUid = user ? user.uid : null;
-  show("who", !!user); show("signedOut", !user); show("noFamily", false); show("app", false);
+  show("loading", false);
+  show("who", !!user); show("signedOut", !user);
   if (!user) return;
   $("whoName").textContent = user.email;
+  $("avatar").textContent = (user.displayName || user.email || "?").trim()[0];
+  show("loading", true);
   let found;
   try {
     found = await getDocs(collection(db, "families"));
   } catch (e) {
-    // The database only lets the family's admin account in.
-    show("noFamily", false);
-    document.querySelector("main").insertAdjacentHTML("afterbegin",
-      '<section class="card center"><h1>Not allowed</h1><p>This Google account can\'t use the parent admin. Sign out and use the parent account.</p></section>');
+    // The database only lets the family's admin accounts in.
+    show("loading", false); show("notAllowed", true);
     return;
   }
+  show("loading", false);
   if (found.empty) { show("noFamily", true); return; }
   // Both parent accounts share one family: prefer the one this account created, else the oldest.
   const docs = [...found.docs].sort((a, b) => (a.data().createdAt || 0) - (b.data().createdAt || 0));
@@ -63,17 +94,18 @@ onAuthStateChanged(auth, async (user) => {
   openFamily(pick.id, pick.data());
 });
 
-$("createFamily").onclick = async () => {
+$("createFamily").onclick = (e) => busy(e.currentTarget, async () => {
   const bytes = crypto.getRandomValues(new Uint8Array(20));
   const id = Array.from(bytes, (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("").replace(/(.{5})(?!$)/g, "$1-");
   const data = { owner: auth.currentUser.uid, createdAt: Date.now(), config: "" };
   await setDoc(doc(db, "families", id), data);
   openFamily(id, data);
-};
+  toast("Link code created. Enter it on the iPhone.");
+});
 
 function openFamily(id, data) {
   familyId = id;
-  show("noFamily", false); show("app", true);
+  show("noFamily", false); show("app", true); show("sections", true);
   $("code").textContent = id;
   saved = data.config ? JSON.parse(data.config) : null;
   if (saved) fillForm(saved);
@@ -82,43 +114,127 @@ function openFamily(id, data) {
     const d = snap.data();
     const status = d.status ? JSON.parse(d.status) : null;
     deviceConfig = d.config ? JSON.parse(d.config) : null;
-    if (status) renderStatus(status);
+    if (status) { lastStatus = status; renderStatus(status); }
     if (!formLoaded && deviceConfig) fillForm(deviceConfig);
   });
   if (!saved) setTimeout(() => { if (!formLoaded) fillForm({}); }, 2500);
 }
 
-function renderStatus(s) {
-  $("signStatus").textContent = s.agreementSigned && s.agreementSignedAt
-    ? "✅ Signed " + new Date(s.agreementSignedAt).toLocaleDateString() : "Not signed yet";
-  $("state").textContent = s.state;
-  const pct = s.totalMinutes ? Math.min(100, (s.usedMinutes / s.totalMinutes) * 100) : 0;
-  $("barFill").style.width = pct + "%";
-  $("usage").textContent = `${s.usedMinutes} of ${s.totalMinutes} game minutes used today` + (s.bonusMinutes ? ` (includes ${s.bonusMinutes} bonus)` : "");
-  const mins = Math.round((Date.now() - s.updatedAt) / 60000);
-  $("lastSeen").textContent = mins < 1 ? "Phone seen just now" : `Phone seen ${mins < 60 ? mins + " min" : Math.round(mins / 60) + " h"} ago`;
-  const w = [];
-  if (!s.agreementSigned) w.push("The rules aren't signed yet, so games stay locked.");
-  if (!s.gameApps) w.push("No game app chosen on the phone yet.");
-  $("warnings").textContent = w.join(" ");
+// ---------- Today ----------
+function stateColor(state) {
+  if (/^Playing/.test(state)) return "green";
+  if (/^On break/.test(state)) return "amber";
+  if (/^Ready/.test(state)) return "blue";
+  if (/^Done/.test(state)) return "red";
+  if (/paused/i.test(state)) return "purple";
+  return "teal"; // an activity such as Homework
 }
 
-function fillForm(cfg) {
-  formLoaded = true;
-  const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
-  for (const k of ["childName", "gameLabel", "sessionMinutes", "dailyMaxMinutes", "breakMinutes", "bonusMinutes", "maxBonusPerDay"]) $(k).value = l[k];
-  $("paused").checked = l.paused;
-  $("onlyAllowedSites").checked = l.onlyAllowedSites;
-  $("gameSites").value = l.gameSites.join("\n");
-  $("allowedSites").value = l.allowedSites.join("\n");
-  toggleAllowed();
-  $("activities").replaceChildren();
-  (cfg.activities || DEFAULT_ACTIVITIES).forEach(addActivityRow);
-  const rules = cfg.rules && cfg.rules.length ? cfg.rules : defaultRules(l);
-  $("rules").value = rules.join("\n");
-  $("childSigLabel").textContent = `${l.childName}'s signature`;
-  $("parentPromise").value = cfg.parentPromise || "I will be fair, explain any change to these rules, and give you more freedom as you show responsibility.";
+function ago(ms) {
+  const mins = Math.round((Date.now() - ms) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  return h < 24 ? `${h} h ago` : new Date(ms).toLocaleDateString();
 }
+
+function renderStatus(s) {
+  const color = stateColor(s.state);
+  $("statePill").className = "pill " + color;
+  $("statePillText").textContent = s.state.split(" (")[0].replace(/ until.*/, "");
+  $("state").textContent = s.state;
+  const left = Math.max(0, s.totalMinutes - s.usedMinutes);
+  $("minsLeft").textContent = left;
+  $("statUsed").textContent = s.usedMinutes + "m";
+  $("statTotal").textContent = s.totalMinutes + "m";
+  $("statBonus").textContent = (s.bonusMinutes || 0) + "m";
+  const fraction = s.totalMinutes ? left / s.totalMinutes : 0;
+  const ring = $("ringFill");
+  ring.style.strokeDashoffset = String(326.7 * (1 - fraction));
+  ring.style.stroke = fraction > 0.5 ? "var(--green)" : fraction > 0.2 ? "var(--amber)" : "var(--red)";
+  const fresh = Date.now() - s.updatedAt < 3 * 60000;
+  $("lastSeen").className = "seen" + (fresh ? " online" : "");
+  $("lastSeenText").textContent = fresh ? "Phone online" : "Phone seen " + ago(s.updatedAt);
+  const warnings = [];
+  if (!s.agreementSigned) warnings.push(["✍️", "The rules aren't signed yet, so games stay locked. Sign below or on the phone."]);
+  if (!s.gameApps) warnings.push(["🎮", "No game app chosen on the phone yet (Nati Time → ⚙️ → Apps)."]);
+  $("warnings").replaceChildren(...warnings.map(([icon, text]) => {
+    const div = document.createElement("div"); div.className = "callout";
+    const i = document.createElement("span"); i.textContent = icon;
+    const t = document.createElement("span"); t.textContent = text;
+    div.append(i, t); return div;
+  }));
+  const sign = $("signStatus");
+  sign.className = "pill " + (s.agreementSigned ? "green" : "gray");
+  sign.lastElementChild.textContent = s.agreementSigned && s.agreementSignedAt
+    ? "Signed " + new Date(s.agreementSignedAt).toLocaleDateString() : "Not signed yet";
+}
+setInterval(() => { if (lastStatus) renderStatus(lastStatus); }, 30000);
+
+// ---------- Steppers ----------
+document.querySelectorAll(".stepper").forEach((st) => {
+  const input = $(st.dataset.for), min = +st.dataset.min, max = +st.dataset.max, step = +st.dataset.step;
+  st.querySelectorAll("button").forEach((b) => {
+    b.onclick = () => {
+      const v = (parseInt(input.value, 10) || 0) + step * +b.dataset.d;
+      input.value = Math.min(max, Math.max(min, v));
+      onChange();
+    };
+  });
+  input.addEventListener("change", () => { input.value = Math.min(max, Math.max(min, parseInt(input.value, 10) || min)); onChange(); });
+});
+
+// ---------- Website chips ----------
+const cleanDomain = (raw) => {
+  let d = raw.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "");
+  d = d.split(/[/#?:\s]/)[0];
+  return d.includes(".") ? d : null;
+};
+const chipLists = {};
+function makeChips(id) {
+  const box = $(id), list = [];
+  const input = document.createElement("input");
+  input.placeholder = box.dataset.placeholder; input.setAttribute("aria-label", box.dataset.placeholder);
+  const render = () => {
+    box.replaceChildren(...list.map((d, i) => {
+      const chip = document.createElement("span"); chip.className = "chip"; chip.textContent = d;
+      const x = document.createElement("button"); x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Remove " + d);
+      x.onclick = () => { list.splice(i, 1); render(); onChange(); };
+      chip.append(x); return chip;
+    }), input);
+  };
+  const add = () => {
+    const values = input.value.split(/[,\s]+/).map(cleanDomain).filter(Boolean);
+    let added = false;
+    for (const v of values) if (!list.includes(v)) { list.push(v); added = true; }
+    input.value = ""; render(); input.focus();
+    if (added) onChange();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); }
+    if (e.key === "Backspace" && !input.value && list.length) { list.pop(); render(); input.focus(); onChange(); }
+  });
+  input.addEventListener("blur", () => { if (input.value.trim()) add(); });
+  box.addEventListener("click", (e) => { if (e.target === box) input.focus(); });
+  chipLists[id] = { get: () => [...list], set: (v) => { list.splice(0, list.length, ...v); render(); } };
+  render();
+}
+makeChips("gameSites"); makeChips("allowedSites");
+
+// ---------- Rules ----------
+function autoGrow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+function addRuleRow(text = "", focus = false) {
+  const li = document.createElement("li");
+  const t = document.createElement("textarea"); t.rows = 1; t.value = text; t.setAttribute("aria-label", "Rule");
+  t.addEventListener("input", () => autoGrow(t));
+  const x = document.createElement("button"); x.type = "button"; x.className = "icon-btn"; x.textContent = "✕"; x.setAttribute("aria-label", "Remove rule");
+  x.onclick = () => { li.remove(); onChange(); };
+  li.append(t, x);
+  $("rulesList").append(li);
+  requestAnimationFrame(() => autoGrow(t));
+  if (focus) t.focus();
+}
+$("addRule").onclick = () => { addRuleRow("", true); onChange(); };
 
 function defaultRules(l) {
   return [
@@ -131,37 +247,80 @@ function defaultRules(l) {
   ];
 }
 
-function toggleAllowed() { show("allowedWrap", $("onlyAllowedSites").checked); }
-$("onlyAllowedSites").onchange = toggleAllowed;
-
-function addActivityRow(a) {
+// ---------- Schedule ----------
+function fmtDuration(m) { return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; }
+function renderEmpty() {
+  const list = $("activities");
+  const empty = list.querySelector(".empty");
+  if (!list.querySelector(".activity") && !empty) {
+    const e = document.createElement("div"); e.className = "empty"; e.textContent = "No activities yet. Add homework, classes or practice.";
+    list.append(e);
+  } else if (list.querySelector(".activity") && empty) empty.remove();
+}
+function addActivityRow(a, focus = false) {
   const row = $("activityTpl").content.firstElementChild.cloneNode(true);
   row.dataset.id = a.id || crypto.randomUUID().toUpperCase();
   row.querySelector(".emoji").value = a.emoji;
   row.querySelector(".name").value = a.name;
   row.querySelector(".time").value = `${String(a.hour).padStart(2, "0")}:${String(a.minute).padStart(2, "0")}`;
-  row.querySelector(".dur").value = a.durationMinutes;
+  const dur = row.querySelector(".dur");
+  const options = DURATIONS.includes(a.durationMinutes) ? DURATIONS : [...DURATIONS, a.durationMinutes].sort((x, y) => x - y);
+  dur.replaceChildren(...options.map((m) => new Option(fmtDuration(m), m)));
+  dur.value = a.durationMinutes;
   row.querySelector(".blocks").checked = a.blocksGames !== false;
   const days = row.querySelector(".days");
   DAY_LETTERS.forEach((letter, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = letter; b.dataset.day = i + 1;
-    b.title = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i];
+    b.type = "button"; b.textContent = letter; b.dataset.day = i + 1; b.title = DAY_NAMES[i];
+    b.setAttribute("aria-pressed", a.weekdays.includes(i + 1));
     if (a.weekdays.includes(i + 1)) b.classList.add("on");
-    b.onclick = () => b.classList.toggle("on");
+    b.onclick = () => { b.classList.toggle("on"); b.setAttribute("aria-pressed", b.classList.contains("on")); onChange(); };
     days.append(b);
   });
-  row.querySelector(".remove").onclick = () => row.remove();
+  row.querySelector(".remove").onclick = () => { row.remove(); renderEmpty(); onChange(); };
   $("activities").append(row);
+  renderEmpty();
+  if (focus) { row.querySelector(".name").select(); row.scrollIntoView({ block: "center" }); }
 }
-$("addActivity").onclick = () => addActivityRow({ name: "New activity", emoji: "⭐", weekdays: [2], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true });
+$("addActivity").onclick = () => {
+  addActivityRow({ name: "New activity", emoji: "⭐", weekdays: [2], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true }, true);
+  onChange();
+};
 
-const lines = (id) => $(id).value.split("\n").map((s) => s.trim()).filter(Boolean);
+// ---------- Form ----------
+function fillForm(cfg) {
+  formLoaded = true;
+  const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
+  for (const k of ["childName", "gameLabel", "sessionMinutes", "dailyMaxMinutes", "breakMinutes", "bonusMinutes", "maxBonusPerDay"]) $(k).value = l[k];
+  $("paused").checked = l.paused;
+  $("onlyAllowedSites").checked = l.onlyAllowedSites;
+  chipLists.gameSites.set(l.gameSites);
+  chipLists.allowedSites.set(l.allowedSites);
+  toggleAllowed();
+  $("activities").replaceChildren();
+  (cfg.activities || DEFAULT_ACTIVITIES).forEach((a) => addActivityRow(a));
+  renderEmpty();
+  $("rulesList").replaceChildren();
+  (cfg.rules && cfg.rules.length ? cfg.rules : defaultRules(l)).forEach((r) => addRuleRow(r));
+  $("parentPromise").value = cfg.parentPromise || "I will be fair, explain any change to these rules, and give you more freedom as you show responsibility.";
+  updateLabels();
+  baseline = JSON.stringify(readForm());
+  onChange();
+}
+
+function toggleAllowed() { show("allowedWrap", $("onlyAllowedSites").checked); }
+$("onlyAllowedSites").addEventListener("change", toggleAllowed);
+
+function updateLabels() {
+  const name = $("childName").value.trim() || "Child";
+  $("childSigLabel").textContent = `${name}'s signature`;
+  $("bonusLabel").textContent = `Give +${parseInt($("bonusMinutes").value, 10) || 0} min bonus`;
+}
+
 const num = (id) => Math.max(0, parseInt($(id).value, 10) || 0);
-
 function readForm() {
   const activities = [...document.querySelectorAll("#activities .activity")].map((row) => {
-    const [hour, minute] = row.querySelector(".time").value.split(":").map(Number);
+    const [hour, minute] = (row.querySelector(".time").value || "0:0").split(":").map(Number);
     return {
       id: row.dataset.id,
       name: row.querySelector(".name").value.trim() || "Activity",
@@ -177,52 +336,81 @@ function readForm() {
       childName: $("childName").value.trim() || "Your child", gameLabel: $("gameLabel").value.trim() || "Games",
       sessionMinutes: Math.max(5, num("sessionMinutes")), dailyMaxMinutes: Math.max(15, num("dailyMaxMinutes")),
       breakMinutes: num("breakMinutes"), bonusMinutes: num("bonusMinutes"), maxBonusPerDay: num("maxBonusPerDay"),
-      paused: $("paused").checked, gameSites: lines("gameSites"),
-      onlyAllowedSites: $("onlyAllowedSites").checked, allowedSites: lines("allowedSites"),
+      paused: $("paused").checked, gameSites: chipLists.gameSites.get(),
+      onlyAllowedSites: $("onlyAllowedSites").checked, allowedSites: chipLists.allowedSites.get(),
     },
     activities,
-    rules: lines("rules"),
+    rules: [...document.querySelectorAll("#rulesList textarea")].map((t) => t.value.trim()).filter(Boolean),
     parentPromise: $("parentPromise").value.trim(),
   };
 }
 
-async function write(cfg, message) {
+const isDirty = () => formLoaded && JSON.stringify(readForm()) !== baseline;
+function onChange() {
+  updateLabels();
+  $("saveBar").classList.toggle("show", isDirty());
+}
+$("form").addEventListener("input", onChange);
+$("form").addEventListener("change", onChange);
+window.addEventListener("beforeunload", (e) => { if (isDirty()) e.preventDefault(); });
+
+$("discard").onclick = () => { fillForm(saved || deviceConfig || {}); toast("Changes discarded."); };
+
+async function write(cfg) {
   await updateDoc(doc(db, "families", familyId), { config: JSON.stringify(cfg), updatedAt: Date.now() });
   saved = cfg;
-  $("saveMsg").textContent = message;
 }
 
-$("form").onsubmit = async (e) => {
+$("form").onsubmit = (e) => {
   e.preventDefault();
-  const cfg = { ...(saved || {}), ...readForm(), version: Date.now() };
-  await write(cfg, "Saved ✅ The phone picks it up next time Nati Time is open.");
+  const button = document.querySelector('#saveBar [type="submit"]');
+  busy(button, async () => {
+    const form = readForm();
+    if (form.activities.some((a) => !a.weekdays.length)) { toast("Each activity needs at least one day.", "warn"); return; }
+    await write({ ...(saved || {}), ...form, version: Date.now() });
+    baseline = JSON.stringify(form);
+    onChange();
+    toast("Saved ✅ The phone picks it up next time Nati Time is open.");
+  });
 };
 
-$("bonus").onclick = async () => {
-  if (!saved) { alert("Save your settings once first."); return; }
-  await write({ ...saved, bonusAt: Date.now() }, "Bonus sent ✅");
+$("bonus").onclick = (e) => {
+  if (!saved) { toast("Save your settings once first.", "warn"); return; }
+  busy(e.currentTarget, async () => {
+    await write({ ...saved, bonusAt: Date.now() });
+    toast(`🎁 +${saved.limits?.bonusMinutes ?? 15} min bonus sent.`);
+  });
 };
 
-$("lockToday").onclick = async () => {
-  if (!saved) { alert("Save your settings once first."); return; }
-  if (!confirm("Lock games for the rest of today?")) return;
-  await write({ ...saved, lockTodayAt: Date.now() }, "Games locked for today ✅");
+$("lockToday").onclick = async (e) => {
+  if (!saved) { toast("Save your settings once first.", "warn"); return; }
+  const button = e.currentTarget;
+  if (!(await confirmBox("Lock games for today?", "Game apps and game websites stay locked until tomorrow.", "Lock games"))) return;
+  busy(button, async () => {
+    await write({ ...saved, lockTodayAt: Date.now() });
+    toast("🔒 Games locked for today.");
+  });
 };
 
-$("copyCode").onclick = () => navigator.clipboard.writeText(familyId);
+$("copyCode").onclick = async (e) => {
+  await navigator.clipboard.writeText(familyId);
+  e.currentTarget.textContent = "Copied ✓";
+  setTimeout(() => { $("copyCode").textContent = "Copy"; }, 1800);
+};
 
-// ---- Signing pads. Points are stored 0...1, the same format the iPhone app uses. ----
+// ---------- Signing pads. Points are stored 0...1, the same format the iPhone app uses. ----------
 const pads = {};
 function makePad(id) {
   const canvas = $(id), ctx = canvas.getContext("2d");
   const pad = { strokes: [], current: null };
+  const ink = () => getComputedStyle(document.body).color;
   const size = () => {
     const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     canvas.width = r.width * dpr; canvas.height = r.height * dpr; draw();
   };
   const draw = () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineWidth = 3 * (window.devicePixelRatio || 1); ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#14201a";
+    ctx.lineWidth = 3 * (window.devicePixelRatio || 1); ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = ink();
     for (const st of [...pad.strokes, pad.current].filter((x) => x && x.length > 1)) {
       ctx.beginPath(); ctx.moveTo(st[0].x * canvas.width, st[0].y * canvas.height);
       for (const p of st.slice(1)) ctx.lineTo(p.x * canvas.width, p.y * canvas.height);
@@ -250,20 +438,32 @@ function makePad(id) {
 makePad("childSig"); makePad("parentSig");
 document.querySelectorAll("[data-clear]").forEach((b) => { b.onclick = () => pads[b.dataset.clear].clear(); });
 
-$("agree").onclick = async () => {
-  if (!saved) { alert("Save your settings once first."); return; }
-  const form = readForm();
-  if (JSON.stringify(form.rules) !== JSON.stringify(saved.rules || []) || form.parentPromise !== (saved.parentPromise || "")) {
-    alert("The rules have unsaved changes. Tap Save changes first, then sign.");
-    return;
-  }
-  if (pads.childSig.isEmpty() || pads.parentSig.isEmpty()) { alert("Both of you need to sign."); return; }
-  const signedAgreement = {
-    rules: saved.rules, parentPromise: saved.parentPromise,
-    child: { strokes: pads.childSig.strokes }, parent: { strokes: pads.parentSig.strokes },
-    signedAt: Date.now(),
-  };
-  await write({ ...saved, signedAgreement }, "Signed ✅");
-  $("signMsg").textContent = "Signed ✅ The phone unlocks games the next time Nati Time is open.";
-  pads.childSig.clear(); pads.parentSig.clear();
+$("agree").onclick = (e) => {
+  if (!saved) { toast("Save your settings once first.", "warn"); return; }
+  if (isDirty()) { toast("You have unsaved changes. Save them first, then sign.", "warn"); return; }
+  if (pads.childSig.isEmpty() || pads.parentSig.isEmpty()) { toast("Both of you need to sign.", "warn"); return; }
+  busy(e.currentTarget, async () => {
+    const signedAgreement = {
+      rules: saved.rules, parentPromise: saved.parentPromise,
+      child: { strokes: pads.childSig.strokes }, parent: { strokes: pads.parentSig.strokes },
+      signedAt: Date.now(),
+    };
+    await write({ ...saved, signedAgreement });
+    pads.childSig.clear(); pads.parentSig.clear();
+    toast("✍️ Signed! Games unlock the next time Nati Time is open.");
+  });
 };
+
+// ---------- Installable app (PWA) ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { scope: "/family/" }).catch(() => {});
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; show("installBtn", true); });
+$("installBtn").onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null; show("installBtn", false);
+};
+window.addEventListener("appinstalled", () => { show("installBtn", false); toast("Installed ✅ Open Family Time from your home screen."); });
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone) show("iosHint", true);
