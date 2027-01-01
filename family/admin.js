@@ -121,7 +121,6 @@ function openFamily(id, data) {
   $("code").textContent = id;
   saved = data.config ? JSON.parse(data.config) : null;
   if (saved) fillForm(saved);
-  migrate();
   onSnapshot(doc(db, "families", id, "device", "status"), (snap) => {
     if (!snap.exists()) return;
     const d = snap.data();
@@ -305,6 +304,21 @@ function makeChips(id) {
 }
 makeChips("gameSites"); makeChips("allowedSites");
 
+// Suggested websites: shown until added, one tap puts them on the list (then Save).
+const SUGGESTED = [["account.premierleague.com", "Premier League sign-up and login"]];
+function renderSuggest() {
+  const have = chipLists.allowedSites.get();
+  const todo = SUGGESTED.filter(([d]) => !have.includes(d));
+  $("allowedSuggest").replaceChildren(...todo.map(([d, why]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn soft sm";
+    b.innerHTML = `+ <b></b> <span class="muted"></span>`;
+    b.querySelector("b").textContent = d; b.querySelector("span").textContent = "· " + why;
+    b.onclick = () => { chipLists.allowedSites.set([...chipLists.allowedSites.get(), d]); onChange(); toast(`Added ${d}. Tap Save to send it to the phone.`); };
+    return b;
+  }));
+  if (todo.length) $("allowedSuggest").prepend(Object.assign(document.createElement("span"), { className: "muted small", textContent: "Suggested:" }));
+}
+
 // ---------- Rules ----------
 function autoGrow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
 function addRuleRow(text = "", focus = false) {
@@ -465,6 +479,7 @@ const isDirty = () => formLoaded && JSON.stringify(readForm()) !== baseline;
 function onChange() {
   updateLabels();
   checkRules();
+  renderSuggest();
   $("saveBar").classList.toggle("show", isDirty());
 }
 $("form").addEventListener("input", onChange);
@@ -472,22 +487,6 @@ $("form").addEventListener("change", onChange);
 window.addEventListener("beforeunload", (e) => { if (isDirty()) e.preventDefault(); });
 
 $("discard").onclick = () => { fillForm(saved || deviceConfig || {}); toast("Changes discarded."); };
-
-// One-time fixes to saved settings, recorded in the config so a parent's later removal sticks.
-async function migrate() {
-  if (!saved?.limits) return;
-  const done = saved.migrations || [];
-  if (done.includes("pl-account")) return;
-  const sites = saved.limits.allowedSites || [];
-  const add = !sites.includes("account.premierleague.com");
-  const cfg = { ...saved, limits: { ...saved.limits, allowedSites: add ? [...sites, "account.premierleague.com"] : sites },
-    migrations: [...done, "pl-account"], version: Date.now() };
-  try {
-    await write(cfg);
-    if (add && !isDirty()) fillForm(cfg);
-    if (add) toast("Added account.premierleague.com to the always-allowed websites.");
-  } catch (e) { console.warn("migration", e); }
-}
 
 async function write(cfg) {
   await updateDoc(doc(db, "families", familyId), { config: JSON.stringify(cfg), updatedAt: Date.now() });
