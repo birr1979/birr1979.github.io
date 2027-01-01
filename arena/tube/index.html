@@ -31,6 +31,46 @@
     #menu .card { width: min(480px, 44vw); }
   }
   @media (max-height: 520px) { #menu .tag { display: none; } #menu .title { font-size: 34px; } }
+  /* campaign grid: 6 cups x 4 races */
+  #camp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 6px; }
+  .cup { padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: linear-gradient(180deg, hsla(var(--hue), 80%, 55%, .12), rgba(255,255,255,.02)); }
+  .cupn { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: hsl(var(--hue), 85%, 75%); margin: 0 0 5px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .rt { min-width: 0; padding: 4px 0 3px; border-radius: 8px; border: 1px solid var(--line); background: rgba(8,12,32,.6); color: var(--ink); font: inherit; cursor: pointer; display: grid; justify-items: center; gap: 1px; transition: .15s; }
+  .rt b { font-size: 14px; font-weight: 900; line-height: 1.1; }
+  .rt .st { font-size: 11px; line-height: 1; letter-spacing: -1px; white-space: nowrap; }
+  .rt .st i { font-style: normal; color: rgba(255,255,255,.22); } .rt .st i.on { color: #ffc93c; text-shadow: 0 0 6px rgba(255,201,60,.7); }
+  .rt .st .ico { width: 11px; height: 11px; vertical-align: 0; color: var(--dim); }
+  .rt:hover { background: rgba(255,255,255,.1); }
+  .rt.lock { opacity: .5; } .rt.lock b { color: var(--dim); }
+  .rt.next { box-shadow: 0 0 0 1px rgba(255,201,60,.7), 0 0 12px rgba(255,201,60,.35); }
+  .rt.on { border-color: var(--cyan); background: rgba(46,242,255,.16); box-shadow: 0 0 14px rgba(46,242,255,.35), inset 0 0 0 1px var(--cyan); }
+  #campInfo { font-size: 13px; color: var(--ink); margin: 2px 0 8px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #campInfo span { color: var(--dim); }
+  #campInfo b { color: var(--cyan); }
+  #menu .btns .btn:first-child { font-size: 19px; }
+  #quickMsg:empty { display: none; }
+  .hud .rn { font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; white-space: nowrap; text-shadow: 0 1px 0 #000; }
+  @media (max-height: 520px) { .hud .rn { display: none; } #camp { gap: 6px; margin: 4px 0; } .cup { padding: 4px 5px; } .cupn { margin-bottom: 3px; } .rt { padding: 2px 0; } .rt b { font-size: 13px; } #campInfo { margin-bottom: 4px; } }
+  @media (max-width: 480px) { #camp { grid-template-columns: repeat(2, 1fr); } }
+  /* result: stars fly in one by one */
+  #result .btns .btn { white-space: nowrap; }
+  .stars { display: flex; justify-content: center; gap: 14px; margin: 2px 0 10px; }
+  .stars span { display: grid; justify-items: center; gap: 2px; width: 96px; }
+  .stars i { font-style: normal; font-size: 40px; line-height: 1; color: rgba(255,255,255,.14); text-shadow: none; }
+  .stars span.got i { color: #ffc93c; text-shadow: 0 0 18px rgba(255,201,60,.8), 0 2px 0 #7a4a00; animation: starIn .5s cubic-bezier(.2,1.6,.4,1) both; animation-delay: var(--d); }
+  .stars small { font-size: 11px; font-weight: 700; color: var(--dim); text-align: center; line-height: 1.2; }
+  .stars span.got small { color: var(--ink); }
+  @keyframes starIn { 0% { transform: scale(0) rotate(-90deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  #resNew.toast { animation: toastIn .6s cubic-bezier(.2,1.5,.4,1) .9s both; border: 1px solid rgba(255,201,60,.5); box-shadow: 0 0 20px rgba(255,201,60,.25); }
+  @keyframes toastIn { 0% { opacity: 0; transform: translateY(10px) scale(.9); } 100% { opacity: 1; transform: none; } }
+  @media (max-height: 520px) { .stars i { font-size: 28px; } .stars { margin: 0 0 4px; } .medal { width: 56px; height: 56px; font-size: 22px; margin-bottom: 4px; } #resDay { display: none !important; } }
+  .flash.boost { background: radial-gradient(ellipse at center, transparent 45%, rgba(46,242,255,.35)); }
+  .flash.boost.on { animation: boostFx .45s ease-out forwards; }
+  @keyframes boostFx { 0% { opacity: 1; } 100% { opacity: 0; } }
+  /* the first-run hint sits high, clear of your ship at the bottom of the screen */
+  #coach { bottom: auto !important; top: 24%; }
+  @media (max-height: 520px) { #coach { top: 20%; font-size: 15px; } }
   .ico { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.16em; }
   .daily b { display: inline-flex; align-items: center; gap: 6px; }
   /* results: a lit position badge instead of emoji */
@@ -51,14 +91,27 @@
   .tc-wrap.halves > div { flex: 1; }
   .half { pointer-events: auto; flex: 1; display: flex; align-items: flex-end; padding: 0 20px 26px; font: 900 34px system-ui; color: rgba(255,255,255,.35); touch-action: none; }
   .half.r { justify-content: flex-end; }
-  #shipOpts.sw { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; } #shipOpts.sw button { width: 100%; max-width: 40px; height: auto; aspect-ratio: 1; border-radius: 50%; }
+  #shipOpts.sw { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; justify-items: center; } #shipOpts.sw button { width: 34px; height: 34px; padding: 0; border: 2px solid rgba(255,255,255,.18); border-radius: 50%; cursor: pointer; display: grid; place-items: center; color: #fff; }
+  #shipOpts.sw button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--cyan), 0 0 14px var(--cyan); }
   @media (max-width: 560px) { #shipOpts.sw { grid-template-columns: repeat(6, 1fr); justify-items: center; } }
-  @media (max-height: 520px) { #menu .sub, #menu .opt small { display: none; } #menu .row { margin: 6px 0; } #menu #courseOpts { grid-template-columns: repeat(6, 1fr); } #menu #courseOpts .opt { font-size: 12px; padding: 8px 4px; } }
+  @media (max-height: 520px) { #quick .sub, #quick .opt small { display: none; } #menu .row, #quick .row { margin: 6px 0; } #quick #courseOpts { grid-template-columns: repeat(3, 1fr); } #quick #courseOpts .opt { font-size: 13px; padding: 8px 4px; } #menu .lbl { font-size: 11px; } }
   #courseOpts { display: grid; grid-template-columns: repeat(3, 1fr); } #courseOpts .lock { opacity: .55; }
   .sw .lock { filter: brightness(.5); } #lockAd[hidden] { display: none; }
   #pop { position: fixed; left: 50%; top: 25%; transform: translateX(-50%); z-index: 6; pointer-events: none; text-align: center; font-weight: 900; font-size: clamp(20px, 4vw, 36px); color: #fff; text-shadow: 0 0 16px #2ef2ff, 0 2px 0 #0b1a3a; }
   #pop div { animation: popUp 1.4s ease-out forwards; white-space: nowrap; }
   @keyframes popUp { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+  /* short screens (800x450, phone landscape): tighter menu, and the results card goes two-column */
+  @media (max-height: 520px) { body.touch .keys.touch-only { display: none; } #shipOpts.sw button { width: 28px; height: 28px; } #menu .btns { margin-top: 10px; }
+    #result .medal { width: 56px; height: 56px; font-size: 22px; margin: 0 auto 4px; } }
+  @media (max-height: 520px) and (min-width: 640px) {
+    #result.screen { padding-top: 58px; padding-bottom: 8px; }
+    #result .card { width: min(880px, 100%); display: flex; gap: 20px; align-items: center; }
+    #result .resL { flex: 1 1 0; min-width: 0; } #result .resR { flex: 1.1 1 0; min-width: 0; }
+    #result .title { font-size: 34px; } #result .sub { font-size: 13px; }
+    #result table.res { margin: 0; } #result table.res td { padding: 6px 8px; } #result .btns { margin-top: 10px; } #result .btns .btn:not(.ghost) { flex: 1 1 100%; padding: 11px 16px; } #result .btns .ghost { flex: 1; }
+    #result .stars span { width: 84px; } }
+  /* big monitors: panels scale up with the screen instead of floating small in the corner */
+  @media (min-width: 1600px) and (min-height: 900px) { .screen .card { zoom: 1.3; } }
   .half.down { background: linear-gradient(0deg, rgba(46,242,255,.12), transparent 60%); color: rgba(255,255,255,.8); }
 </style>
 </head>
@@ -66,6 +119,7 @@
 <canvas id="c"></canvas>
 <div id="load"><i></i>Vortex Pilot</div>
 <div class="flash" id="flash"></div>
+<div class="flash boost" id="boostFx"></div>
 
 <div class="icons left"><!--home--><a class="ic" href="../" title="All games">⌂</a><!--/home--><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
 <div class="icons"><button class="ic" id="muteBtn" title="Sound">🔊</button></div>
@@ -76,6 +130,7 @@
     <div class="lbl" id="posOf">of 4</div>
   </div>
   <div class="tc" style="width:min(560px,70vw)">
+    <div class="rn" id="raceName"></div>
     <div class="val" id="time">0:00.00</div>
     <div id="track"><span class="flag"></span></div>
     <div id="draft"></div>
@@ -96,18 +151,29 @@
   <div class="card">
     <h1 class="title">Vortex Pilot</h1>
     <div class="tag">Hyper-tube racing</div>
-    <p class="sub">Race three rival ships through a twisting hyper-tube. Dodge the walls, hit the boost rings, and tuck in behind a rival to slipstream past.</p>
     <button class="daily" id="daily"></button>
-    <div class="lbl">Course</div>
-    <div class="row" id="courseOpts"></div>
-    <div class="lbl">Rivals</div>
-    <div class="row" id="diffOpts"></div>
-    <div class="lbl">Your ship · <b id="total">0</b> ★</div>
+    <div class="lbl">Campaign · <b id="campStars">0 / 72</b> ★</div>
+    <div id="camp"></div>
+    <div id="campInfo"></div>
+    <div class="lbl">Your ship</div>
     <div class="row sw" id="shipOpts"></div>
     <div class="earned" id="lockMsg" hidden><span id="lockTxt"></span> <button class="btn" id="lockAd" style="font-size:13px;padding:7px 12px">▶ Watch ad, unlock now</button></div>
-    <div class="btns"><button class="btn" id="go">▶ Launch</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
-    <div class="keys desk-only"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> spin around the tube · <kbd>P</kbd> pause<br>Cyan rings = boost. Stay right behind a rival to slipstream.</div>
-    <div class="keys touch-only">Hold the left or right half of the screen to spin around the tube.</div>
+    <div class="btns"><button class="btn" id="go">▶ Race 1</button><button class="btn ghost" id="quickBtn">Quick race</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
+    <div class="keys desk-only"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> spin around the tube · <kbd>P</kbd> pause · podium to unlock the next race</div>
+    <div class="keys touch-only">Hold the left or right half of the screen to spin. Podium to unlock the next race.</div>
+  </div>
+</div>
+
+<div class="screen" id="quick" hidden>
+  <div class="card">
+    <h2 class="title" style="font-size:40px">Quick race</h2>
+    <p class="sub">Any course you have reached in the campaign, any rivals. Records only, no stars.</p>
+    <div class="lbl">Course</div>
+    <div class="row" id="courseOpts"></div>
+    <div class="earned" id="quickMsg" hidden></div>
+    <div class="lbl">Rivals</div>
+    <div class="row" id="diffOpts"></div>
+    <div class="btns"><button class="btn" id="quickGo">▶ Race</button><button class="btn ghost" id="quickBack">Back</button></div>
   </div>
 </div>
 
@@ -120,13 +186,18 @@
 
 <div class="screen" id="result" hidden>
   <div class="card">
+    <div class="resL">
     <div class="medal p1" id="medal">1<small>st</small></div>
     <h1 class="title" id="resTitle" style="text-align:center">You win!</h1>
     <p class="sub" id="resSub" style="text-align:center"></p>
+    <div class="stars" id="stars" hidden></div>
     <div class="earned" id="resDay" hidden></div>
     <div class="earned" id="resNew" hidden></div>
+    </div>
+    <div class="resR">
     <table class="res" id="resTable"></table>
-    <div class="btns"><button class="btn" id="again">↻ Race again</button><button class="btn ghost" id="next">Next course ▶</button><button class="btn ghost" id="toMenu">Menu</button></div>
+    <div class="btns"><button class="btn" id="next">Next race ▶</button><button class="btn ghost" id="again">↻ Retry</button><button class="btn ghost" id="toMenu">Campaign</button></div>
+    </div>
   </div>
 </div>
 
