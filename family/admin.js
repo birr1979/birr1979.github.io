@@ -319,6 +319,29 @@ function addRuleRow(text = "", focus = false) {
 }
 $("addRule").onclick = () => { addRuleRow("", true); onChange(); };
 
+// Standard rules are recognised by how they start, so the parents' own rules are kept.
+const STANDARD = [/^I can play /, /^After each game session/, /^Homework and my activities/, /^When I finish my homework/,
+  /^I can pause/, /^At bedtime/, /^I will not try/, /^If I keep these rules/];
+const currentRules = () => [...document.querySelectorAll("#rulesList textarea")].map((t) => t.value.trim()).filter(Boolean);
+function matchRules() {
+  const own = currentRules().filter((r) => !STANDARD.some((re) => re.test(r)));
+  const std = defaultRules(readForm().limits);
+  $("rulesList").replaceChildren();
+  [...std.slice(0, -1), ...own, std[std.length - 1]].forEach((r) => addRuleRow(r));
+  onChange();
+  toast("Rules now match the limits. Save, then sign together.");
+}
+$("matchRules").onclick = () => matchRules();
+$("addMissing").onclick = () => matchRules();
+function checkRules() {
+  const rules = currentRules().join(" ");
+  const missing = [];
+  if (!/paus/i.test(rules)) missing.push("pausing");
+  if (readForm().limits.bedtimeOn && !/bedtime/i.test(rules)) missing.push("bedtime");
+  $("rulesMissing").textContent = missing.join(" and ");
+  show("rulesNote", missing.length > 0);
+}
+
 function defaultRules(l) {
   return [
     `I can play ${l.gameLabel} and game websites for up to ${l.sessionMinutes} minutes at a time and ${l.dailyMaxMinutes} minutes a day.`,
@@ -440,6 +463,7 @@ function readForm() {
 const isDirty = () => formLoaded && JSON.stringify(readForm()) !== baseline;
 function onChange() {
   updateLabels();
+  checkRules();
   $("saveBar").classList.toggle("show", isDirty());
 }
 $("form").addEventListener("input", onChange);
