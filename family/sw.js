@@ -1,6 +1,6 @@
 // Family Phone Time service worker (scope /family/). Bump VERSION whenever a file here changes.
 // The page shell works offline; live data always comes from Firebase over the network.
-const VERSION = 'family-v8';
+const VERSION = 'family-v9';
 const SHELL = ['./', './index.html', './admin.css', './admin.js', './firebase-config.js', './manifest.webmanifest',
   './icons/favicon.svg', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/';
