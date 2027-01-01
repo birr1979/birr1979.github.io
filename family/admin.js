@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, setDoc, updateDoc, collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -61,9 +61,18 @@ async function busy(button, fn) {
 }
 
 // ---------- Sign-in ----------
-$("signIn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => {
-  if (e.code !== "auth/popup-closed-by-user") toast(e.message, "warn");
-});
+// iPhone/iPad and installed apps use a full-page redirect (popups can't report back there); computers use a popup.
+const useRedirect = /iPhone|iPad|iPod|Android/.test(navigator.userAgent)
+  || matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+$("signIn").onclick = () => {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  (useRedirect ? signInWithRedirect(auth, provider) : signInWithPopup(auth, provider)).catch((e) => {
+    if (e.code === "auth/popup-blocked") return signInWithRedirect(auth, provider);
+    if (e.code !== "auth/popup-closed-by-user") toast(e.message, "warn");
+  });
+};
+getRedirectResult(auth).catch((e) => toast("Sign-in didn't finish: " + (e.code || e.message), "warn"));
 // Signing out reloads the page so nothing from the previous account stays on screen.
 $("signOut").onclick = () => signOut(auth).then(() => location.reload());
 
