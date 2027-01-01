@@ -1,0 +1,30 @@
+Vortex Pilot - art and sound credits
+===================================
+
+Game code, design, the tube, walls, boost rings, textures (drawn in code), effects and HUD are original to this game.
+Everything below is released under CC0 1.0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+The original licence files are kept in assets/ (LICENSE-kenney-*.txt).
+
+3D models (assets/models/)
+- Space Kit by Kenney (www.kenney.nl), CC0
+  https://kenney.nl/assets/space-kit
+  craft_speederA.glb, craft_speederB.glb, craft_speederC.glb (rival ships),
+  craft_speederD.glb (your ship). Recoloured in game; engine flames and glows are added in code.
+
+Sound effects (assets/sfx/, converted to mono MP3 and level-matched)
+- Sci-fi Sounds by Kenney, CC0 - https://kenney.nl/assets/sci-fi-sounds
+  engine.mp3 (spaceEngine_001, made into a seamless loop), wind.mp3 (thrusterFire_003, seamless loop),
+  boost.mp3 (thrusterFire_001, shortened with a fade), crash.mp3 (explosionCrunch_000 + lowFrequency_explosion_001,
+  mixed with impactMetal_heavy_001 below)
+- Impact Sounds by Kenney, CC0 - https://kenney.nl/assets/impact-sounds
+  crash.mp3 (impactMetal_heavy_001, part of the mix), bump.mp3 (impactMetal_light_001)
+- Interface Sounds by Kenney, CC0 - https://kenney.nl/assets/interface-sounds
+  ring.mp3 (confirmation_001), click.mp3 (select_002), tick.mp3 (bong_001)
+- Music Jingles by Kenney, CC0 - https://kenney.nl/assets/music-jingles
+  go.mp3 (jingles_NES09), win.mp3 (jingles_NES12), lose.mp3 (jingles_NES00)
+
+Music
+- "Space City" by MintoDog, CC0 - https://opengameart.org/content/space-city
+  music.mp3 (space_city_bpm115.ogg, levelled to -18 LUFS, 64 kbps MP3; the page lists the licence as CC0
+  and says the track is loopable)

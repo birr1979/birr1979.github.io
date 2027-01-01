@@ -9,8 +9,39 @@
 <link rel="stylesheet" href="../arena.css">
 <script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
 <style>
-  #track { position: relative; width: min(520px, 60vw); height: 10px; border-radius: 6px; background: rgba(255,255,255,.12); border: 1px solid var(--line); margin: 8px auto 0; }
-  #track .flag { position: absolute; right: -4px; top: -14px; font-size: 16px; }
+  /* ---- Vortex Pilot look: navy glass panels, cyan = you/speed, orange = danger, gold = finish ---- */
+  :root { --panel: rgba(8, 12, 32, .82); --line: rgba(160, 200, 255, .16); --orange: #ff7a2f; }
+  #track { position: relative; width: min(520px, 60vw); height: 8px; border-radius: 6px; background: rgba(8,12,32,.7); border: 1px solid var(--line); margin: 8px auto 0; }
+  #track .flag { position: absolute; right: -2px; top: -5px; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(255,255,255,.6);
+    background: conic-gradient(#fff 25%, #0b0d16 0 50%, #fff 0 75%, #0b0d16 0) 0 0 / 8px 8px; box-shadow: 0 0 10px rgba(255,201,60,.6); }
+  .hud .tc .val { display: inline-block; padding: 3px 16px; border-radius: 12px; background: rgba(8,12,32,.55); border: 1px solid var(--line); letter-spacing: 1px; }
+  .hud .tl.place { left: calc(16px + var(--sal)); padding: 8px 14px 8px 12px; border-radius: 14px; background: rgba(8,12,32,.55); border: 1px solid var(--line); display: flex; align-items: baseline; gap: 6px; }
+  .hud .tl.place .big { font-size: clamp(30px, 5vw, 48px); font-style: italic; }
+  .hud .tl.place .lbl { letter-spacing: 1px; }
+  .hud .br { text-align: right; }
+  .hud .br .big { font-style: italic; font-variant-numeric: tabular-nums; }
+  #spdBar { width: clamp(110px, 16vw, 180px); height: 6px; margin: 6px 0 0 auto; border-radius: 4px; background: rgba(8,12,32,.7); border: 1px solid var(--line); overflow: hidden; }
+  #spdBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2ef2ff, #9b8cff 70%, #ff3fd2); box-shadow: 0 0 10px #2ef2ff; transition: width .1s linear; }
+  /* menu: on wide screens the card sits left, so the race behind it stays in view */
+  #menu .title { font-style: italic; text-transform: uppercase; letter-spacing: -1px; font-size: clamp(34px, 6.4vw, 54px); white-space: nowrap; padding-right: .12em; }
+  #menu .sub { font-size: 14px; margin-bottom: 12px; }
+  #menu .tag { margin: 2px 0 12px; font-size: 12px; font-weight: 800; letter-spacing: 4px; text-transform: uppercase; color: #2ef2ff; text-shadow: 0 0 12px rgba(46,242,255,.6); }
+  @media (min-width: 900px) and (min-height: 521px) {
+    #menu { justify-items: start; padding-left: max(28px, 5vw); background: linear-gradient(90deg, rgba(3,5,16,.88) 0, rgba(3,5,16,.55) 42%, rgba(3,5,16,0) 70%); }
+    #menu .card { width: min(480px, 44vw); }
+  }
+  @media (max-height: 520px) { #menu .tag { display: none; } #menu .title { font-size: 34px; } }
+  .ico { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.16em; }
+  .daily b { display: inline-flex; align-items: center; gap: 6px; }
+  /* results: a lit position badge instead of emoji */
+  .medal { width: 84px; height: 84px; margin: 0 auto 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 900; font-style: italic; color: #1a1030;
+    background: radial-gradient(circle at 35% 30%, #fff 0 10%, var(--m1) 38%, var(--m2) 100%); box-shadow: 0 0 0 4px rgba(255,255,255,.12), 0 0 34px var(--m1); }
+  .medal small { font-size: .5em; margin-top: .3em; }
+  .medal.p1 { --m1: #ffd34d; --m2: #c27a00; } .medal.p2 { --m1: #dfe7f5; --m2: #7d8aa3; } .medal.p3 { --m1: #ff9a5c; --m2: #8f3b12; } .medal.p4 { --m1: #6fa8ff; --m2: #233a7a; color: #fff; }
+  .cm { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; background: #6fa8ff; box-shadow: 0 0 8px currentColor; }
+  .cm.p1 { background: #ffc93c; color: #ffc93c; } .cm.p2 { background: #dfe7f5; color: #dfe7f5; } .cm.p3 { background: #ff9a5c; color: #ff9a5c; }
+  table.res td:first-child .pl { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 14px; font-weight: 900; color: #1a1030; background: #7d8aa3; }
+  table.res td .pl.p1 { background: #ffc93c; } table.res td .pl.p2 { background: #dfe7f5; } table.res td .pl.p3 { background: #ff9a5c; }
   #track b { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; box-shadow: 0 0 10px currentColor; background: currentColor; transition: left .1s linear; }
   #track b.me { width: 18px; height: 18px; margin: -9px; border: 2px solid #fff; z-index: 2; }
   #draft { font-weight: 900; color: var(--cyan); text-shadow: 0 0 12px var(--cyan); min-height: 22px; margin-top: 6px; letter-spacing: 2px; }
@@ -40,18 +71,19 @@
 <div class="icons"><button class="ic" id="muteBtn" title="Sound">🔊</button></div>
 
 <div class="hud" id="hud" hidden>
-  <div class="tl" style="top:66px">
+  <div class="tl place" style="top:calc(66px + var(--sat))">
     <div class="big" id="pos">1<small>st</small></div>
     <div class="lbl" id="posOf">of 4</div>
   </div>
   <div class="tc" style="width:min(560px,70vw)">
     <div class="val" id="time">0:00.00</div>
-    <div id="track"><span class="flag">🏁</span></div>
+    <div id="track"><span class="flag"></span></div>
     <div id="draft"></div>
   </div>
   <div class="br">
     <div class="big" id="spd">0</div>
     <div class="lbl">km/h</div>
+    <div id="spdBar"><i></i></div>
   </div>
 </div>
 
@@ -63,6 +95,7 @@
 <div class="screen" id="menu">
   <div class="card">
     <h1 class="title">Vortex Pilot</h1>
+    <div class="tag">Hyper-tube racing</div>
     <p class="sub">Race three rival ships through a twisting hyper-tube. Dodge the walls, hit the boost rings, and tuck in behind a rival to slipstream past.</p>
     <button class="daily" id="daily"></button>
     <div class="lbl">Course</div>
@@ -87,7 +120,7 @@
 
 <div class="screen" id="result" hidden>
   <div class="card">
-    <div class="medal" id="medal">🥇</div>
+    <div class="medal p1" id="medal">1<small>st</small></div>
     <h1 class="title" id="resTitle" style="text-align:center">You win!</h1>
     <p class="sub" id="resSub" style="text-align:center"></p>
     <div class="earned" id="resDay" hidden></div>

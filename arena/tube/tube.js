@@ -1,5 +1,6 @@
 // Vortex Pilot (was Tube Rush): race three AI ships through a twisting neon hyper-tube.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   $, clamp, damp, rand, ordinal, fmtTime, setupRenderer, Sound, down, bindTouch,
   Particles, store, banner, wireChrome, fitRows, keys, Portal, onPortal, coach, wireSettings, dailyGoal, popText, autoNext,
@@ -29,6 +30,16 @@ const RIVALS = [
 const SKINS = [['Ice', 0x2ef2ff, 0], ['Lime', 0x5cff3d, 0], ['Mint', 0x3dffb0, 0], ['Sky', 0x3d8bff, 2], ['Gold', 0xffe13d, 4], ['Red', 0xff2b4a, 6],
   ['Coral', 0xff7a5c, 8], ['Snow', 0xf2f6ff, 10], ['Toxic', 0xb4ff1a, 13], ['Ocean', 0x1a4dff, 16], ['Ruby', 0xc0103a, 20], ['Royal', 0xc77dff, 24]];
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+// Line icons instead of emoji, so every system shows the same thing.
+const svgI = (d, extra = 'fill="none" stroke="currentColor" stroke-width="2.2"') => `<svg class="ico" viewBox="0 0 24 24" ${extra} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO = {
+  cal: svgI('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  fire: svgI('<path d="M12 2.5c1 4 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-3 2-4.5 2-7.5 2 1 3.2 3 3.2 5.2 1-2 1.2-5 .3-8.7z"/>', 'fill="#ff7a2f"'),
+  ok: svgI('<path d="M5 12.5l4.5 4.5L19 7"/>', 'fill="none" stroke="#5cff9d" stroke-width="3"'),
+  lock: svgI('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  open: svgI('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
+};
+const deEmoji = (t) => t.replace(/📅 ?/g, ICO.cal + ' ').replace(/🔥 ?/g, ICO.fire + ' ').replace(/✅ ?/g, ICO.ok + ' ').replace(/🔓 ?/g, ICO.open + ' ').replace(/🎨 ?/g, '');
 let opened = store.get('tr-open', []) || [];
 let openedC = store.get('tr-openc', []) || [];
 const MAX_STARS = COURSES.length * DIFFS.length * 3;
@@ -52,14 +63,108 @@ const TAU = Math.PI * 2;
 const wrapA = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const bright = (c, k) => new THREE.Color(c).multiplyScalar(k);
 
+/* ---------------- sound ---------------- */
+// Vortex Pilot sound: recorded CC0 samples (see CREDITS.txt) played through the shared arena mixer, so the
+// shared mute button, volume sliders and the portal's own mute/ad-pause all keep working.
+// Falls back to the shared synth voices if a file has not loaded (offline, old browser).
+
+const NAMES = ['engine', 'wind', 'boost', 'ring', 'crash', 'bump', 'click', 'tick', 'go', 'win', 'lose', 'music'];
+const raw = {}, buf = {};
+// Fetch the bytes straight away; decoding needs the AudioContext, which only exists after the first tap or key.
+const fetched = Promise.all(NAMES.map((n) => fetch(new URL(`assets/sfx/${n}.mp3`, document.baseURI))
+  .then((r) => (r.ok ? r.arrayBuffer() : null)).then((a) => { raw[n] = a; }).catch(() => {})));
+let decoding = null;
+function decode() {
+  const ctx = Sound.ctx;
+  if (!ctx) return null;
+  return (decoding ||= fetched.then(() => Promise.all(NAMES.map((n) => raw[n] && new Promise((res) => {
+    ctx.decodeAudioData(raw[n].slice(0), (b) => { buf[n] = b; raw[n] = null; res(); }, () => res());
+  })))));
+}
+
+function voice(name, vol = 1, rate = 1, dest, loop = false, at = 0) {
+  const ctx = Sound.ctx;
+  if (!ctx || !buf[name]) return null;
+  const s = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = buf[name]; s.playbackRate.value = rate; g.gain.value = vol;
+  if (loop) { s.loop = true; s.loopStart = 0.03; s.loopEnd = s.buffer.duration - 0.03; }
+  s.connect(g).connect(dest || Sound.bus);
+  s.start(0, loop ? Math.max(0.03, at) : 0);
+  return { s, g, t0: ctx.currentTime - at };
+}
+// Seamless loop; MP3 files carry a few ms of encoder padding at each end, so skip it.
+const loopVoice = (name, vol, dest, at = 0) => voice(name, vol, 1, dest, true, at);
+const stop = (v, t = 0.08) => { if (!v) return; try { v.g.gain.setTargetAtTime(0, Sound.ctx.currentTime, t / 3); v.s.stop(Sound.ctx.currentTime + t); } catch (_) { /* already stopped */ } };
+
+let engine = null, music = null, musicGain = null, wantMusic = false, musicAt = 0;
+const Sfx = {
+  ready() { Sound.ensure(); return decode(); },
+  get loaded() { return !!buf.engine; },
+  get state() { return Sound.ctx ? Sound.ctx.state : 'none'; },
+  get playing() { return { engine: !!engine, music: !!music }; },
+  click() { voice('click', 0.55) || Sound.pick(); },
+  tick() { voice('tick', 0.7, 1.5) || Sound.beep(false); },
+  go() { if (!voice('go', 0.8)) Sound.beep(true); voice('tick', 0.55, 3); },
+  ring() { if (!voice('ring', 0.5)) return Sound.boost(); voice('boost', 0.75, 1.1); },
+  crash() { voice('crash', 0.95, 0.9 + Math.random() * 0.2) || (Sound.hit(1), Sound.boom()); },
+  bump() { voice('bump', 0.35, 0.9 + Math.random() * 0.3) || Sound.hit(0.3); },
+  win() { voice('win', 0.85) || Sound.win(); },
+  lose() { voice('lose', 0.8) || Sound.lose(); },
+  engineOn() {
+    if (engine) return;
+    const hum = loopVoice('engine', 0), wind = loopVoice('wind', 0);
+    if (!hum) { Sound.engineOn('ship'); engine = { synth: true }; return; }
+    engine = { hum, wind };
+  },
+  setEngine(x, boost) {
+    if (!engine) return;
+    if (engine.synth) return Sound.setEngine(x, boost);
+    const t = Sound.ctx.currentTime;
+    engine.hum.s.playbackRate.setTargetAtTime(0.75 + x * 0.55 + boost * 0.18, t, 0.12);
+    engine.hum.g.gain.setTargetAtTime(0.16 + x * 0.1 + boost * 0.05, t, 0.1);
+    engine.wind.s.playbackRate.setTargetAtTime(0.85 + x * 0.35 + boost * 0.25, t, 0.15);
+    engine.wind.g.gain.setTargetAtTime(0.04 + x * 0.1 + boost * 0.16, t, 0.12);
+  },
+  engineOff() {
+    if (!engine) return;
+    if (engine.synth) Sound.engineOff(); else { stop(engine.hum, 0.25); stop(engine.wind, 0.25); }
+    engine = null;
+  },
+  musicOn() {
+    wantMusic = true;
+    if (music || !Sound.ctx) return;
+    if (!buf.music) { decode()?.then(() => { if (wantMusic && !music) Sfx.musicOn(); }); return; }
+    if (!musicGain) { musicGain = Sound.ctx.createGain(); musicGain.gain.value = 3.6; musicGain.connect(Sound.musicBus); } // music bus is tuned for the quiet synth loop
+    music = loopVoice('music', 1, musicGain, musicAt);
+    if (music) { music.g.gain.setValueAtTime(0, Sound.ctx.currentTime); music.g.gain.setTargetAtTime(1, Sound.ctx.currentTime, 0.4); }
+  },
+  musicOff(fade = 0.6) {
+    wantMusic = false;
+    if (music) { const d = music.s.loopEnd - music.s.loopStart; musicAt = 0.03 + ((Sound.ctx.currentTime - music.t0 - 0.03) % d + d) % d; } // carry on from here next time
+    stop(music, fade); music = null;
+  },
+  // Pause menu, tab hidden, window blurred: everything stops and the AudioContext is suspended.
+  suspend() { Sound.ctx?.suspend?.().catch(() => {}); },
+  resume() { const c = Sound.ctx; if (c && c.state !== 'running') c.resume().catch(() => {}); },
+};
+
 /* ---------------- scene ---------------- */
+// Art direction: deep-space navy everywhere, one neon accent per course on the tube, cyan = speed (boost rings,
+// your ship's glow), hot orange = danger (every wall you can hit), gold = finish. Bloom only catches true emitters.
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 1400);
-const gfx = setupRenderer($('c'), scene, camera, { bloomStrength: 0.8, bloomRadius: 0.4, bloomThreshold: 0.68 });
-scene.environmentIntensity = 0.8;
-scene.fog = new THREE.Fog(0x02010a, 60, 300);
-const parts = new Particles(scene, 1500, 0.35);
-scene.add(new THREE.HemisphereLight(0xb0a0ff, 0x200830, 1.3));
+const gfx = setupRenderer($('c'), scene, camera, { bloomStrength: 0.6, bloomRadius: 0.45, bloomThreshold: 0.8, exposure: 1.0 });
+scene.environmentIntensity = 0.25;
+scene.fog = new THREE.Fog(0x050818, 28, 250);
+const parts = new Particles(scene, 1500, 0.3);
+const hemi = new THREE.HemisphereLight(0xa8c8ff, 0x140a28, 0.55);
+scene.add(hemi);
+scene.add(camera);
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.5); // rides with the camera and shines down the tube: lights the ships' backs, barely grazes the walls
+keyLight.position.set(0.15, 0.35, 1);
+keyLight.target.position.set(0, 0, -10);
+camera.add(keyLight, keyLight.target);
+const PAL = { danger: 0xff5a1f, spin: 0xff2f8e, boost: 0x2ef2ff, gold: 0xffc93c };
 
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -71,41 +176,92 @@ function canvasTex(w, h, draw, repeat) {
   t.anisotropy = 8;
   return t;
 }
+function glowTex() { // soft round glow for additive sprites
+  return canvasTex(128, 128, (g, w) => {
+    const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,.75)'); gr.addColorStop(0.45, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
+  });
+}
+const GLOW = glowTex();
+const glowSprite = (color, size, opacity = 1) => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  sp.scale.setScalar(size);
+  return sp;
+};
+// Hull plating for the tube: dark panels with bevelled seams (colour) and the seam lights (emissive).
+const PANEL = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#5d6478'; g.fillRect(0, 0, w, h);
+  const plate = (x, y, pw, ph, tone) => {
+    g.fillStyle = tone; g.fillRect(x + 3, y + 3, pw - 6, ph - 6);
+    g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + 3, y + 3, pw - 6, 2); g.fillRect(x + 3, y + 3, 2, ph - 6);
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x + 3, y + ph - 5, pw - 6, 2); g.fillRect(x + pw - 5, y + 3, 2, ph - 6);
+  };
+  g.fillStyle = '#1c2030'; g.fillRect(0, 0, w, h);
+  plate(0, 0, 128, 96, '#4b5266'); plate(128, 0, 128, 96, '#444b5e'); plate(0, 96, 256, 64, '#3c4255'); plate(0, 160, 96, 96, '#474e62'); plate(96, 160, 160, 96, '#41485b');
+  g.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 6; i++) g.fillRect(140 + i * 18, 118, 10, 20); // vents
+  g.fillStyle = 'rgba(255,255,255,.25)'; for (const [x, y] of [[10, 10], [116, 10], [10, 84], [116, 84], [140, 10], [244, 10], [108, 172], [244, 172]]) g.fillRect(x, y, 3, 3);
+}, true);
+const SEAMS = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff'; g.fillRect(0, 95, w, 3); // one bright seam per panel row
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 159, w, 2);
+  for (let y = 8; y < 90; y += 14) g.fillRect(126, y, 4, 7); // dashed guide light up the middle
+}, true);
+SEAMS.colorSpace = THREE.NoColorSpace;
+// Hazard plating for walls: dark steel with diagonal warning stripes that glow.
+const STRIPES = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#16181f'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff';
+  for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64 + 32, 0); g.lineTo(k * 64 + 32 + h, h); g.lineTo(k * 64 + h, h); g.closePath(); g.fill(); }
+}, true);
+STRIPES.repeat.set(0.45, 0.45);
 
 // Outer space, seen through the glass sections; follows the camera so it feels infinitely far.
 const space = new THREE.Group();
 scene.add(space);
 {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
   const g = c.getContext('2d');
-  g.fillStyle = '#02010a'; g.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 9; i++) {
-    const x = Math.random() * 1024, y = 120 + Math.random() * 280, r = 120 + Math.random() * 220;
+  const bg = g.createLinearGradient(0, 0, 0, 1024); bg.addColorStop(0, '#03040d'); bg.addColorStop(0.5, '#070a1f'); bg.addColorStop(1, '#03040d');
+  g.fillStyle = bg; g.fillRect(0, 0, 2048, 1024);
+  for (let i = 0; i < 14; i++) { // nebula: cyan / violet / magenta only
+    const x = Math.random() * 2048, y = 250 + Math.random() * 520, r = 180 + Math.random() * 380;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    const hue = [280, 200, 320, 240][i % 4];
-    gr.addColorStop(0, `hsla(${hue},90%,55%,.35)`); gr.addColorStop(1, 'hsla(0,0%,0%,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+    const hue = [190, 265, 300, 220][i % 4];
+    gr.addColorStop(0, `hsla(${hue},85%,50%,.22)`); gr.addColorStop(1, 'hsla(0,0%,0%,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 2048, 1024);
   }
-  for (let i = 0; i < 1600; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.9})`; const s = Math.random() < 0.05 ? 2 : 1; g.fillRect(Math.random() * 1024, Math.random() * 512, s, s); }
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${200 + Math.random() * 55},${210 + Math.random() * 45},255,${Math.random() * 0.85})`; const s = Math.random() < 0.04 ? 2 : 1; g.fillRect(Math.random() * 2048, Math.random() * 1024, s, s); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   space.add(new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })));
   const planetTex = canvasTex(512, 256, (g2, w, h) => {
     const gr = g2.createLinearGradient(0, 0, 0, h);
-    ['#ff9a5c', '#ff5c8a', '#c24bff', '#6a3cff', '#ff7ab8', '#ffb36b', '#ff5c8a'].forEach((col, i, a) => gr.addColorStop(i / (a.length - 1), col));
+    ['#1b2a6b', '#3a57c9', '#7c4dff', '#2b8fd6', '#5a3cc0', '#1d3e8f', '#2a1f6b'].forEach((col, i, a) => gr.addColorStop(i / (a.length - 1), col));
     g2.fillStyle = gr; g2.fillRect(0, 0, w, h);
-    for (let i = 0; i < 40; i++) { g2.fillStyle = `rgba(255,255,255,${Math.random() * 0.12})`; g2.fillRect(0, Math.random() * h, w, Math.random() * 6); }
+    for (let i = 0; i < 50; i++) { g2.fillStyle = `rgba(255,255,255,${Math.random() * 0.1})`; g2.fillRect(0, Math.random() * h, w, Math.random() * 5); }
   });
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(170, 48, 32), new THREE.MeshStandardMaterial({ map: planetTex, roughness: 1, fog: false }));
+  // lit from one side with shading baked into vertex colours: a real light here would also light the tube walls
+  const pGeo = new THREE.SphereGeometry(170, 48, 32), sunDir = new THREE.Vector3(-1, 0.5, 0.3).normalize(), pn = pGeo.attributes.normal, pc = [];
+  for (let i = 0; i < pn.count; i++) { const k = 0.12 + 0.95 * Math.max(0, pn.getX(i) * sunDir.x + pn.getY(i) * sunDir.y + pn.getZ(i) * sunDir.z); pc.push(k, k, k * 1.05); }
+  pGeo.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
+  const planet = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ map: planetTex, vertexColors: true, fog: false }));
   planet.position.set(420, 160, -700);
   space.add(planet);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(220, 330, 96), new THREE.MeshBasicMaterial({ color: 0xffc4e8, transparent: true, opacity: 0.35, side: THREE.DoubleSide, fog: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(220, 330, 96), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, fog: false }));
   ring.position.copy(planet.position);
   ring.rotation.set(1.2, 0.3, 0.2);
   space.add(ring);
-  const sun = new THREE.DirectionalLight(0xffe0d0, 2.5);
-  sun.position.set(-1, 0.5, 0.3);
-  space.add(sun);
 }
+
+/* ---------------- ship models (Kenney Space Kit, CC0; see CREDITS.txt) ---------------- */
+// Loaded before the first frame; if anything fails the game uses the built-in code ship instead.
+const MODELS = {};
+const modelsReady = Promise.race([
+  Promise.all(['speederA', 'speederB', 'speederC', 'speederD'].map((n) => new GLTFLoader().loadAsync(new URL(`assets/models/craft_${n}.glb`, document.baseURI).href)
+    .then((g) => { MODELS[n] = g.scene; }).catch(() => {}))),
+  new Promise((r) => setTimeout(r, 8000)),
+]);
 
 /* ---------------- course ---------------- */
 let C = null; // current course
@@ -122,7 +278,7 @@ const radial = (a, out = new THREE.Vector3()) => out.set(Math.cos(a), Math.sin(a
 const inGlass = (s) => C.def.glass.some(([a, b]) => s > a && s < b);
 
 function buildCourse(def) {
-  if (world) { scene.remove(world); world.traverse((o) => o.geometry?.dispose?.()); }
+  if (world) { scene.remove(world); world.traverse((o) => { o.geometry?.dispose?.(); if (o.material?.userData?.own) o.material.dispose(); }); }
   world = new THREE.Group();
   scene.add(world);
   C = { def, len: def.len, obs: [], boosts: [] };
@@ -130,82 +286,90 @@ function buildCourse(def) {
   const SIDES = 36, STEP = 3;
   const rings = Math.ceil((def.len + 400) / STEP);
   const p = new THREE.Vector3();
+  const glow = def.glow || 1;
+  const accent = new THREE.Color().setHSL(def.hue, 0.95, 0.55);
+  C.accent = accent;
+  scene.fog.color.setHSL(def.hue, 0.6, 0.03);
+  hemi.color.setHSL(def.hue, 0.5, 0.78);
 
-  // Neon grid lining (whole length) + opaque skin (solid sections only)
-  const gridTex = canvasTex(128, 128, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, 4); g.fillRect(0, 0, 4, h);
-    g.globalAlpha = 0.25; g.fillRect(0, h / 2, w, 2); g.fillRect(w / 2, 0, 2, h);
-  }, true);
-  const gp = [], gc = [], guv = [], gi = [], sp = [], si = [], sc = [];
+  // Hull: lit metal plating with glowing seams (solid sections only; the glass sections open onto space)
+  const wp = [], wn = [], wuv = [], wc = [], wi = [];
   const col = new THREE.Color();
   for (let i = 0; i <= rings; i++) {
     const s = i * STEP - 60;
     pathAt(s, p);
-    const zoneHue = def.hue + 0.08 * Math.sin(s * 0.004) + (Math.floor(s / 700) % 2) * 0.06;
+    const zone = 0.82 + 0.18 * ((Math.floor(s / 350) % 2) ? 1 : 0.55); // alternating bands give the eye a sense of distance
     for (let j = 0; j <= SIDES; j++) {
-      const a = (j / SIDES) * TAU;
-      const cx = Math.cos(a), cy = Math.sin(a);
-      gp.push(p.x + cx * (R_WALL - 0.05), p.y + cy * (R_WALL - 0.05), p.z);
-      guv.push((j / SIDES) * 12, s / 12);
-      col.setHSL((zoneHue + (j / SIDES) * 0.12) % 1, 1, 0.55);
-      const glow = (0.8 + 0.6 * Math.max(0, -cy)) * (def.glow || 1); // floor-side brighter; yellow/green courses toned down so walls stay readable
-      gc.push(col.r * glow, col.g * glow, col.b * glow);
-      sp.push(p.x + cx * (R_WALL + 0.1), p.y + cy * (R_WALL + 0.1), p.z);
-      col.setHSL(zoneHue, 0.7, 0.05 + 0.03 * Math.max(0, -cy));
-      sc.push(col.r, col.g, col.b);
+      const a = (j / SIDES) * TAU, cx = Math.cos(a), cy = Math.sin(a);
+      wp.push(p.x + cx * (R_WALL + 0.1), p.y + cy * (R_WALL + 0.1), p.z);
+      wn.push(-cx, -cy, 0);
+      wuv.push((j / SIDES) * 12, s / 7);
+      col.setRGB(zone, zone, zone);
+      wc.push(col.r, col.g, col.b);
     }
-    if (i < rings) {
-      for (let j = 0; j < SIDES; j++) {
-        const a0 = i * (SIDES + 1) + j, b0 = a0 + SIDES + 1;
-        gi.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
-        if (!inGlass(s + STEP / 2)) si.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
-      }
+    if (i < rings && !inGlass(s + STEP / 2)) for (let j = 0; j < SIDES; j++) {
+      const a0 = i * (SIDES + 1) + j, b0 = a0 + SIDES + 1;
+      wi.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
     }
   }
-  const gGeo = new THREE.BufferGeometry();
-  gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
-  gGeo.setAttribute('uv', new THREE.Float32BufferAttribute(guv, 2));
-  gGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
-  gGeo.setIndex(gi);
-  world.add(new THREE.Mesh(gGeo, new THREE.MeshBasicMaterial({ map: gridTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
-  const sGeo = new THREE.BufferGeometry();
-  sGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-  sGeo.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
-  sGeo.setIndex(si);
-  world.add(new THREE.Mesh(sGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-  // glass sections get a faint tint so you still read them as a tube
+  const wGeo = new THREE.BufferGeometry();
+  wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
+  wGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wn, 3));
+  wGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wuv, 2));
+  wGeo.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3));
+  wGeo.setIndex(wi);
+  const wallMat = new THREE.MeshStandardMaterial({ map: PANEL, color: new THREE.Color().setHSL(def.hue, 0.2, 0.42), vertexColors: true, emissiveMap: SEAMS, emissive: accent, emissiveIntensity: 1.2 * glow, metalness: 0.5, roughness: 0.8, side: THREE.DoubleSide });
+  wallMat.userData.own = true;
+  world.add(new THREE.Mesh(wGeo, wallMat));
+
+  // Glass sections: a neon lattice over open space, plus a faint tint so you still read them as a tube
+  const gridTex = canvasTex(128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h);
+    g.globalAlpha = 0.25; g.fillRect(0, h / 2, w, 1); g.fillRect(w / 2, 0, 1, h);
+  }, true);
+  const latticeMat = new THREE.MeshBasicMaterial({ map: gridTex, color: accent.clone().multiplyScalar(0.6 * glow), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const tintMat = new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false });
+  latticeMat.userData.own = tintMat.userData.own = true;
   for (const [a, b] of def.glass) {
-    const gl = [], gli = [];
+    const gl = [], guv = [], gli = [];
     let n = 0;
-    for (let s = a; s <= b; s += STEP) {
+    for (let s = a - STEP; s <= b + STEP; s += STEP) {
       pathAt(s, p);
-      for (let j = 0; j <= SIDES; j++) { const an = (j / SIDES) * TAU; gl.push(p.x + Math.cos(an) * (R_WALL + 0.1), p.y + Math.sin(an) * (R_WALL + 0.1), p.z); }
-      if (s + STEP <= b) for (let j = 0; j < SIDES; j++) { const a0 = n * (SIDES + 1) + j, b0 = a0 + SIDES + 1; gli.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
+      for (let j = 0; j <= SIDES; j++) { const an = (j / SIDES) * TAU; gl.push(p.x + Math.cos(an) * (R_WALL + 0.05), p.y + Math.sin(an) * (R_WALL + 0.05), p.z); guv.push((j / SIDES) * 12, s / 12); }
+      if (s + STEP <= b + STEP) for (let j = 0; j < SIDES; j++) { const a0 = n * (SIDES + 1) + j, b0 = a0 + SIDES + 1; gli.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
       n++;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(gl, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(guv, 2));
     g.setIndex(gli);
-    world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(def.hue, 0.8, 0.5), transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false })));
+    world.add(new THREE.Mesh(g, latticeMat), new THREE.Mesh(g, tintMat));
   }
 
-  // Hoops
+  // Frame ribs every 45 m
   const hoopCount = Math.floor(def.len / 45) + 4;
-  const hoops = new THREE.InstancedMesh(new THREE.TorusGeometry(R_WALL - 0.15, 0.14, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffffff }), hoopCount);
+  const hoops = new THREE.InstancedMesh(new THREE.TorusGeometry(R_WALL - 0.08, 0.1, 6, 64), new THREE.MeshBasicMaterial({ color: 0xffffff }), hoopCount);
+  hoops.material.userData.own = true;
   const m = new THREE.Matrix4();
+  const hc = accent.clone().lerp(new THREE.Color(0xffffff), 0.25).multiplyScalar(1.0 * glow);
   for (let k = 0; k < hoopCount; k++) {
-    const s = k * 45;
-    pathAt(s, p);
+    pathAt(k * 45, p);
     m.makeTranslation(p.x, p.y, p.z);
     hoops.setMatrixAt(k, m);
-    hoops.setColorAt(k, new THREE.Color().setHSL((def.hue + k * 0.02) % 1, 1, 0.6).multiplyScalar(1.8));
+    hoops.setColorAt(k, k % 4 ? hc : hc.clone().multiplyScalar(1.6));
   }
   world.add(hoops);
 
-  // Obstacles
-  const obsMat = new THREE.MeshStandardMaterial({ color: 0x3a0610, emissive: 0xff1838, emissiveIntensity: 0.32, metalness: 0.6, roughness: 0.3 });
-  const edgeMat = new THREE.LineBasicMaterial({ color: bright(0xff8a5c, 2.2) });
+  // Obstacles: dark steel blocks with glowing hazard stripes facing you (orange = fixed, magenta = spinning)
+  const mats = (c) => {
+    const cap = new THREE.MeshStandardMaterial({ color: c, map: STRIPES, emissive: c, emissiveMap: STRIPES, emissiveIntensity: 0.75, metalness: 0.35, roughness: 0.45 });
+    const side = new THREE.MeshStandardMaterial({ color: 0x2a2e3a, metalness: 0.75, roughness: 0.32, emissive: c, emissiveIntensity: 0.06 });
+    const edge = new THREE.LineBasicMaterial({ color: bright(c, 1.7) });
+    cap.userData.own = side.userData.own = edge.userData.own = true;
+    return { list: [cap, side], edge };
+  };
+  const fixedMats = mats(PAL.danger), spinMats = mats(PAL.spin);
   const sector = (a0, a1, depth) => {
     const sh = new THREE.Shape();
     sh.moveTo(Math.cos(a0) * R_WALL, Math.sin(a0) * R_WALL);
@@ -215,6 +379,15 @@ function buildCourse(def) {
     sh.closePath();
     return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 10 });
   };
+  const ringGeo = new THREE.TorusGeometry(1.1, 0.13, 8, 32), coreGeo = new THREE.CircleGeometry(1, 32);
+  const ringMat = new THREE.MeshBasicMaterial({ color: bright(PAL.boost, 2.2) });
+  const coreTex = canvasTex(128, 128, (g, w) => {
+    const gr = g.createRadialGradient(w / 2, w / 2, w * 0.1, w / 2, w / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,.05)'); gr.addColorStop(0.75, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
+  });
+  const coreMat = new THREE.MeshBasicMaterial({ map: coreTex, color: PAL.boost, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  ringMat.userData.own = coreMat.userData.own = true;
   // A hidden "safe line" winds through the course; every fixed obstacle leaves it open, and it only
   // moves as far between obstacles as a ship can actually spin in that time - so every course is fair.
   let s = 170, safe = -Math.PI / 2, prevGap = 60, lastSpin = false;
@@ -246,10 +419,11 @@ function buildCourse(def) {
     }
     lastSpin = !!spin;
     const grp = new THREE.Group();
+    const ms = spin ? spinMats : fixedMats;
     for (const [a0, a1] of sectors) {
       const geo = sector(a0, a1, depth);
-      grp.add(new THREE.Mesh(geo, obsMat));
-      grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeMat));
+      grp.add(new THREE.Mesh(geo, ms.list));
+      grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), ms.edge));
     }
     pathAt(s, p);
     grp.position.set(p.x, p.y, p.z - depth / 2);
@@ -260,9 +434,8 @@ function buildCourse(def) {
     prevGap = gapLen;
     if (rnd() < 0.5) {
       const bs = s + gapLen * 0.5, ba = rnd() * TAU;
-      const b = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.16, 8, 24), new THREE.MeshBasicMaterial({ color: bright(0x2ef2ff, 2.4) }));
-      const core = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: bright(0x2ef2ff, 0.8), transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
-      b.add(core);
+      const b = new THREE.Mesh(ringGeo, ringMat);
+      b.add(new THREE.Mesh(coreGeo, coreMat), glowSprite(PAL.boost, 4.2, 0.55));
       pathAt(bs, p).add(radial(ba).multiplyScalar(R_SHIP));
       b.position.copy(p);
       world.add(b);
@@ -273,49 +446,84 @@ function buildCourse(def) {
 
   // Finish gate
   pathAt(def.len, p);
-  const fin = new THREE.Mesh(new THREE.TorusGeometry(R_WALL - 0.4, 0.5, 12, 64), new THREE.MeshBasicMaterial({ color: bright(0xffd23c, 2.4) }));
+  const fin = new THREE.Mesh(new THREE.TorusGeometry(R_WALL - 0.4, 0.45, 12, 64), new THREE.MeshBasicMaterial({ color: bright(PAL.gold, 2.2) }));
   fin.position.copy(p);
+  fin.add(glowSprite(PAL.gold, 26, 0.35));
   world.add(fin);
-  const checker = canvasTex(256, 256, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) { g.fillStyle = (x + y) % 2 ? '#000' : '#fff'; g.fillRect(x * 16, y * 16, 16, 16); } });
-  const fd = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 1.3, R_WALL - 0.4, 64), new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }));
+  const checker = canvasTex(256, 256, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) { g.fillStyle = (x + y) % 2 ? '#0b0d16' : '#f4f1ff'; g.fillRect(x * 16, y * 16, 16, 16); } });
+  const fd = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 1.3, R_WALL - 0.4, 64), new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
   fd.position.copy(p);
   world.add(fd);
 }
 
 /* ---------------- ships ---------------- */
-function makeShip(look, isPlayer) {
+const SHIP_KIND = ['speederA', 'speederB', 'speederC']; // rivals; the player flies speederD
+const flameTex = canvasTex(32, 128, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,.35)'); gr.addColorStop(0.92, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,.6)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+function shipMaterial(name, color, isPlayer) {
+  const c = new THREE.Color(color);
+  switch (name) {
+    case 'metalRed': return new THREE.MeshStandardMaterial({ color: c, metalness: 0.4, roughness: 0.45, emissive: c, emissiveIntensity: isPlayer ? 0.12 : 0.08 });
+    case 'metal': return new THREE.MeshStandardMaterial({ color: 0xcfd6e2, metalness: 0.4, roughness: 0.52 });
+    case 'metalDark': return new THREE.MeshStandardMaterial({ color: 0x5b6479, metalness: 0.6, roughness: 0.38 });
+    default: return new THREE.MeshStandardMaterial({ color: 0x0b1020, metalness: 0.9, roughness: 0.12, emissive: c, emissiveIntensity: 0.45 }); // canopy + intakes
+  }
+}
+function codeShip(look, isPlayer) { // fallback when the model files could not load
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: look.color, metalness: isPlayer ? 0.35 : 0.7, roughness: isPlayer ? 0.45 : 0.25 });
+  const paint = new THREE.MeshStandardMaterial({ color: look.color, metalness: 0.5, roughness: 0.35 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x12122a, metalness: 0.6, roughness: 0.3 });
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 10), paint);
   body.rotation.x = -Math.PI / 2;
   g.add(body);
-  const cock = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), new THREE.MeshStandardMaterial({ color: 0x0a1030, metalness: 1, roughness: 0.05 }));
-  cock.scale.set(1, 0.7, 1.7); cock.position.set(0, 0.3, -0.1);
-  g.add(cock);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 0.9), dark);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.9), dark);
   wing.position.set(0, -0.1, 0.55);
   g.add(wing);
-  for (const x of [-1.4, 1.4]) {
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.35, 1), new THREE.MeshBasicMaterial({ color: bright(look.color, 1.5) }));
-    tip.position.set(x, 0, 0.55);
-    g.add(tip);
-  }
   const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.8), paint);
   fin.position.set(0, 0.35, 0.9);
   g.add(fin);
-  const eng = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshBasicMaterial({ color: bright(look.color, 1.4) }));
-  eng.position.z = 1.45;
+  if (isPlayer) g.scale.set(1.15, 1.1, 1.05);
+  return { g, rear: 1.4, y: 0 };
+}
+function makeShip(look, isPlayer, kind) {
+  let built;
+  const src = MODELS[kind];
+  if (src) {
+    const m = src.clone(true);
+    const cache = {};
+    m.traverse((o) => { if (o.isMesh) { const n = o.material.name; o.material = cache[n] ||= shipMaterial(n, look.color, isPlayer); } });
+    m.rotation.y = Math.PI; // Kenney crafts point +Z; ours fly nose-first down -Z
+    const g = new THREE.Group(); g.add(m);
+    const box = new THREE.Box3().setFromObject(g), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const k = (isPlayer ? 3.1 : 2.7) / size.x;
+    m.scale.setScalar(k); m.position.set(-mid.x * k, -box.min.y * k - 0.45, -mid.z * k);
+    built = { g, rear: size.z * k / 2, y: -0.45 + size.y * k * 0.42 };
+  } else built = codeShip(look, isPlayer);
+  const g = built.g;
+  // engine: additive flame cone and a glow, scaled with thrust in placeShip
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1, 14, 1, true), new THREE.MeshBasicMaterial({ map: flameTex, color: bright(look.color, 1.0), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  flame.geometry.translate(0, 0.5, 0); flame.geometry.rotateX(Math.PI / 2); // base at the nozzle, tip trailing behind (+Z)
+  flame.position.set(0, built.y, built.rear - 0.1);
+  g.add(flame);
+  const eng = glowSprite(bright(look.color, 0.9), isPlayer ? 2 : 1.6, 0.6);
+  eng.position.set(0, built.y, built.rear + 0.1);
   g.add(eng);
   const holder = new THREE.Group();
   holder.add(g);
+  if (isPlayer) { // your ship lights the hull around it
+    const lamp = new THREE.PointLight(look.color, 16, 12, 1.6);
+    lamp.position.set(0, -0.9, 1.2); // between the ship and the hull, so it paints the floor, not the ship
+    holder.add(lamp);
+  }
   scene.add(holder);
-  if (isPlayer) { g.scale.set(1.45, 1.2, 1.15); eng.scale.setScalar(0.6); eng.material.color.copy(bright(look.color, 0.85)); } // your ship: wider and bigger so it stays easy to see at speed
-  return { holder, model: g, eng };
+  return { holder, model: g, eng, flame };
 }
-function newShip(look, isPlayer, skill) {
+function newShip(look, isPlayer, skill, kind) {
   return {
-    ...makeShip(look, isPlayer), look, name: look.name, isPlayer, skill,
+    ...makeShip(look, isPlayer, kind), look, name: look.name, isPlayer, skill,
     s: 0, a: -Math.PI / 2, w: 0, v: 0, mul: 1, boost: 0, draft: 0, drafting: false, inv: 0,
     finished: false, finishTime: 0, next: 0, target: -Math.PI / 2, think: 0, mistake: 0, hits: 0,
   };
@@ -330,8 +538,8 @@ function setupRace() {
   ships.forEach((s) => scene.remove(s.holder));
   buildCourse(COURSES[courseIdx]);
   const D = DIFFS[diffIdx];
-  ships = RIVALS.map((r, i) => newShip(r, false, D.skill[i]));
-  player = newShip(playerLook(), true, 1);
+  ships = RIVALS.map((r, i) => newShip(r, false, D.skill[i], SHIP_KIND[i]));
+  player = newShip(playerLook(), true, 1, 'speederD');
   ships.push(player);
   const grid = [[0, -0.55], [0, 0.55], [-14, 0.9], [-8, 0]];
   const order = [0, 1, 2].sort(() => Math.random() - 0.5);
@@ -432,7 +640,7 @@ function stepShip(sh, dt) {
     pathAt(sh.s, _p).add(radial(sh.a, _q).multiplyScalar(R_SHIP));
     parts.burst(_p, 0xff5a3c, 40, 14, 0.6);
     if (sh.isPlayer) {
-      Sound.hit(1); Sound.boom(); shake = 0.7;
+      Sfx.crash(); shake = 0.7;
       $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 60);
     }
   }
@@ -442,7 +650,7 @@ function stepShip(sh, dt) {
     if (Math.abs(b.s - sh.s) < 1.6 && Math.abs(wrapA(b.a - sh.a)) < 0.3) {
       (b.taken ||= new Set()).add(sh);
       sh.boost = 34;
-      if (sh.isPlayer) { Sound.boost(); shake = Math.max(shake, 0.15); if (state === 'race' && !sh.finished) rings++; }
+      if (sh.isPlayer) { Sfx.ring(); shake = Math.max(shake, 0.15); if (state === 'race' && !sh.finished) rings++; parts.burst(b.mesh.position, PAL.boost, 26, 9, 0.45); }
     }
   }
   // finish
@@ -452,7 +660,7 @@ function stepShip(sh, dt) {
     if (sh.isPlayer && state === 'race') {
       const place = 1 + ships.filter((x) => x !== sh && x.finished && x.finishTime < sh.finishTime).length;
       banner(place === 1 ? 'VICTORY!' : ordinal(place).toUpperCase(), place !== 1);
-      place === 1 ? Sound.win() : Sound.lose();
+      place === 1 ? Sfx.win() : Sfx.lose();
       resultAt = raceTime + 2;
     }
   }
@@ -460,7 +668,7 @@ function stepShip(sh, dt) {
 }
 
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _m4 = new THREE.Matrix4();
-const _b = new THREE.Vector3(0, 0, 1);
+const _b = new THREE.Vector3(0, 0, 1), _white = new THREE.Color(1.4, 1.6, 1.7);
 function placeShip(sh, dt) {
   pathAt(sh.s, _p);
   radial(sh.a, _q);
@@ -472,15 +680,19 @@ function placeShip(sh, dt) {
   sh.model.rotation.z = damp(sh.model.rotation.z, -sh.w * 0.22, 8, dt || 1);
   sh.model.position.y = Math.sin(raceTime * 6 + sh.s * 0.01) * 0.06;
   sh.model.visible = !(sh.inv > 0.45 && Math.floor(raceTime * 12) % 2);
-  if (dt && sh.v > 1 && (!sh.isPlayer || Math.random() < 0.5)) {
-    _r.set(0, 0, sh.isPlayer ? 3.4 : 1.6).applyQuaternion(sh.holder.quaternion).add(sh.holder.position);
-    parts.emit(_r, _q.set(0, 0, 0), sh.boost > 5 ? 0xffffff : sh.look.color, sh.isPlayer ? 0.18 : 0.3 + (sh.boost > 5 ? 0.3 : 0), 0.4);
+  const boosting = sh.boost > 5, thrust = clamp(sh.v / 85, 0.25, 1.25) + (boosting ? 0.9 : 0);
+  sh.flame.scale.set(boosting ? 1.35 : 1, boosting ? 1.35 : 1, (0.5 + thrust * 1.25) * (0.88 + Math.random() * 0.24));
+  sh.flame.material.color.copy(boosting ? _white : sh.look.col3 ||= bright(sh.look.color, 1.0));
+  sh.eng.scale.setScalar((sh.isPlayer ? 1.7 : 1.5) * (0.85 + thrust * 0.35) * (0.92 + Math.random() * 0.16));
+  if (dt && sh.v > 1 && sh.isPlayer && Math.random() < 0.5) {
+    _r.set(0, 0.2, sh.isPlayer ? 3.6 : 2.2).applyQuaternion(sh.holder.quaternion).add(sh.holder.position);
+    parts.emit(_r, _q.set(0, 0, 0), boosting ? 0xbff8ff : sh.look.color, sh.isPlayer ? 0.16 : 0.26 + (boosting ? 0.25 : 0), 0.3);
   }
 }
 
 /* ---------------- flow ---------------- */
 function startRace() {
-  Sound.ensure(); Portal.playStart(); guide.hide();
+  Sfx.ready(); Sfx.resume(); Portal.playStart(); guide.hide();
   paused = false; rings = 0; draftT = 0; lastPlace = 4;
   state = 'count';
   setupRace();
@@ -493,8 +705,8 @@ function startRace() {
   $('touch').classList.add('on');
   $('track').querySelectorAll('b').forEach((b) => b.remove());
   ships.forEach((sh) => { const d = document.createElement('b'); d.style.color = '#' + sh.look.color.toString(16).padStart(6, '0'); if (sh.isPlayer) d.className = 'me'; $('track').appendChild(d); sh.dot = d; });
-  Sound.engineOn('ship');
-  Sound.startMusic();
+  Sfx.engineOn();
+  Sfx.musicOn();
 }
 function showMenu() {
   Portal.playStop(); guide.hide();
@@ -505,33 +717,33 @@ function showMenu() {
   $('hud').hidden = true;
   $('pauseBtn').hidden = true;
   $('touch').classList.remove('on');
-  Sound.engineOff();
+  Sfx.engineOff();
   setupRace();
   raceTime = 0;
   renderOpts();
 }
 function renderOpts() {
   const best = store.get('tr-best', {});
-  $('total').textContent = `${raceStars()} / ${MAX_STARS}`; $('daily').innerHTML = daily.html(); $('lockMsg').hidden = true;
-  $('shipOpts').innerHTML = SKINS.map((p, i) => { const lk = skinLock(i); return `<button class="${i === skinIdx ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${i}" title="${p[0]}" aria-label="${p[0]}${lk ? `, unlocks at ${lk} stars` : ''}" style="background:radial-gradient(circle at 35% 30%, #fff 0 8%, ${hex(p[1])} 30%, ${hex(new THREE.Color(p[1]).multiplyScalar(0.45).getHex())})">${lk ? '🔒' : ''}</button>`; }).join('');
+  $('total').textContent = `${raceStars()} / ${MAX_STARS}`; $('daily').innerHTML = deEmoji(daily.html()); $('lockMsg').hidden = true;
+  $('shipOpts').innerHTML = SKINS.map((p, i) => { const lk = skinLock(i); return `<button class="${i === skinIdx ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${i}" title="${p[0]}" aria-label="${p[0]}${lk ? `, unlocks at ${lk} stars` : ''}" style="background:radial-gradient(circle at 35% 30%, #fff 0 8%, ${hex(p[1])} 30%, ${hex(new THREE.Color(p[1]).multiplyScalar(0.45).getHex())})">${lk ? ICO.lock : ''}</button>`; }).join('');
   $('courseOpts').innerHTML = COURSES.map((c, i) => {
     const b = best[i + '-' + diffIdx];
-    const medal = b ? ['', '🥇', '🥈', '🥉'][b.place] || '🏁' : '', lk = courseLock(i);
-    if (lk) return `<button class="opt lock" data-c="${i}" aria-label="${c.name}, unlocks at ${lk} stars">🔒 ${c.name}<small>${lk} ★ to unlock</small></button>`;
+    const medal = b ? `<span class="cm p${Math.min(4, b.place)}" title="Best: ${ordinal(b.place)}"></span>` : '', lk = courseLock(i);
+    if (lk) return `<button class="opt lock" data-c="${i}" aria-label="${c.name}, unlocks at ${lk} stars">${ICO.lock} ${c.name}<small>${lk} ★ to unlock</small></button>`;
     return `<button class="opt ${i === courseIdx ? 'on' : ''}" data-c="${i}">${medal} ${c.name}<small>${b ? fmtTime(b.time) : c.note}</small></button>`;
   }).join('');
   $('diffOpts').innerHTML = DIFFS.map((d, i) => `<button class="opt ${i === diffIdx ? 'on' : ''}" data-d="${i}">${d.name}<small>${d.note}</small></button>`).join('');
 }
 function showResults() {
   state = 'done'; Portal.playStop(); guide.hide();
-  Sound.engineOff();
+  Sfx.engineOff();
   $('hud').hidden = true;
   $('pauseBtn').hidden = true;
   $('touch').classList.remove('on');
   const est = (sh) => (sh.finished ? sh.finishTime : raceTime + (C.len - sh.s) / Math.max(30, sh.v));
   const order = [...ships].sort((a, b) => est(a) - est(b));
   const place = order.indexOf(player) + 1;
-  $('medal').textContent = ['🥇', '🥈', '🥉', '🏁'][place - 1];
+  $('medal').className = 'medal p' + place; $('medal').innerHTML = `${place}<small>${ordinal(place).slice(-2)}</small>`;
   $('resTitle').textContent = place === 1 ? 'You win!' : place === 2 ? 'So close!' : place === 3 ? 'Podium!' : 'Keep flying!';
   const key = courseIdx + '-' + diffIdx;
   const best = store.get('tr-best', {}), before = allStars();
@@ -542,13 +754,13 @@ function showResults() {
   const dayDone = daily.check({ course: courseIdx, diff: diffIdx, place, hits: player.hits, rings, draft: draftT }), now = allStars();
   const fresh = onPortal ? SKINS.filter((p) => p[2] > before && p[2] <= now).map((p) => p[0]) : [];
   const freshC = onPortal ? COURSES.filter((c) => c.need > before && c.need <= now).map((c) => c.name) : [];
-  $('resDay').hidden = false; $('resDay').textContent = daily.result(dayDone);
+  $('resDay').hidden = false; $('resDay').innerHTML = deEmoji(daily.result(dayDone));
   const news = [...freshC.map((n) => `🔓 New course: ${n}`), ...(fresh.length ? [`🎨 New ship colour: ${fresh.join(', ')}`] : [])];
   if (!news.length && onPortal) { const up = COURSES.map((c, i) => [c, courseLock(i)]).find(([, lk]) => lk); if (up) news.push(`★ ${now} / ${up[1]}: ${up[0].name} opens at ${up[1]} stars`); }
-  $('resNew').hidden = !news.length; $('resNew').textContent = news.join(' · ');
+  $('resNew').hidden = !news.length; $('resNew').innerHTML = deEmoji(news.join(' · '));
   if (place === 1 && (!prev || prev.place > 1)) Portal.celebrate();
   $('resSub').innerHTML = `${COURSES[courseIdx].name} · ${DIFFS[diffIdx].name} · ${player.hits} crash${player.hits === 1 ? '' : 'es'} ${pb ? '<span class="pb">NEW RECORD</span>' : `· record ${fmtTime(prev.time)}`}`;
-  $('resTable').innerHTML = fitRows(order.map((sh, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: sh.name, info: (sh.finished ? '' : '≈ ') + fmtTime(est(sh)), me: sh.isPlayer })));
+  $('resTable').innerHTML = fitRows(order.map((sh, i) => ({ place: `<i class="pl p${i + 1}">${i + 1}</i>`, name: sh.name, info: (sh.finished ? '' : '≈ ') + fmtTime(est(sh)), me: sh.isPlayer })));
   const nx = nextCourse();
   $('next').hidden = nx === courseIdx;
   $('next').textContent = `${COURSES[nx].name} ▶`;
@@ -564,20 +776,20 @@ function showLock(text, unlock) { // say how to earn it, and offer an ad when th
 $('courseOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return;
   const i = +b.dataset.c, lk = courseLock(i);
   if (lk) { showLock(`Earn ${lk} ★ to open ${COURSES[i].name} (you have ${allStars()})`, () => { openedC = [...openedC, i]; store.set('tr-openc', openedC); courseIdx = i; store.set('tr-course', i); }); return; }
-  courseIdx = i; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
-$('diffOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; diffIdx = +b.dataset.d; store.set('tr-diff', diffIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+  courseIdx = i; store.set('tr-course', courseIdx); Sfx.ready(); Sfx.click(); showMenu(); });
+$('diffOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; diffIdx = +b.dataset.d; store.set('tr-diff', diffIdx); Sfx.ready(); Sfx.click(); showMenu(); });
 $('go').addEventListener('click', startRace);
 // Between races a portal may show a short ad first.
 let waiting = false;
 async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step) { courseIdx = nextCourse(); store.set('tr-course', courseIdx); } startRace(); }
 $('again').addEventListener('click', () => replay(0));
 $('next').addEventListener('click', () => replay(1));
-$('daily').addEventListener('click', () => { courseIdx = daily.goal.course; store.set('tr-course', courseIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+$('daily').addEventListener('click', () => { courseIdx = daily.goal.course; store.set('tr-course', courseIdx); Sfx.ready(); Sfx.click(); showMenu(); });
 wireSettings(gfx);
 $('shipOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return;
   const i = +b.dataset.k, lk = skinLock(i);
   if (lk) { showLock(`Earn ${lk} ★ to unlock ${SKINS[i][0]} (you have ${allStars()})`, () => { opened = [...opened, i]; store.set('tr-open', opened); skinIdx = i; store.set('tr-skin', i); }); return; }
-  skinIdx = i; store.set('tr-skin', skinIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+  skinIdx = i; store.set('tr-skin', skinIdx); Sfx.ready(); Sfx.click(); showMenu(); });
 $('toMenu').addEventListener('click', showMenu);
 $('quit').addEventListener('click', showMenu);
 $('restart').addEventListener('click', startRace);
@@ -586,7 +798,7 @@ function setPaused(p) {
   if (state !== 'race' && state !== 'count') return;
   paused = p; keys.clear(); p ? Portal.playStop() : Portal.playStart();
   $('pause').hidden = !p;
-  if (p) { Sound.engineOff(); Sound.stopMusic(); } else { Sound.engineOn('ship'); Sound.startMusic(); last = performance.now(); }
+  if (p) { Sfx.engineOff(); Sfx.musicOff(0.05); Sfx.suspend(); } else { Sfx.resume(); Sfx.engineOn(); Sfx.musicOn(); last = performance.now(); }
 }
 wireChrome(() => setPaused(!paused));
 addEventListener('keydown', (e) => {
@@ -594,8 +806,12 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' || (e.code === 'Escape' && !onPortal)) setPaused(!paused); // Escape belongs to the portal's fullscreen
   if ((e.code === 'Enter' || e.code === 'Space') && !$('menu').hidden && $('settings').hidden && e.target.tagName !== 'BUTTON') { e.preventDefault(); startRace(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
-addEventListener('blur', () => { if (!paused) setPaused(true); }); // clicking outside the game frame pauses too (Y8 rule)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !paused) setPaused(true);
+  else if (paused) Sfx.suspend(); // the shared audio code wakes the context when the tab comes back; stay silent until Resume
+});
+addEventListener('blur', () => { if (!paused) setPaused(true); if (state !== 'race' && state !== 'count') Sfx.suspend(); }); // clicking outside the game frame pauses too (Y8 rule)
+addEventListener('focus', () => { if (!paused) Sfx.resume(); }); // menus and results have no pause screen: their sound comes back with the window
 bindTouch($('tL'), 'TouchL');
 bindTouch($('tR'), 'TouchR');
 let auto = false;
@@ -606,7 +822,7 @@ const guide = coach('tr', [
 ]);
 
 /* ---------------- loop ---------------- */
-let camA = -Math.PI / 2;
+let camA = -Math.PI / 2, viewShift = 0;
 const camPos = new THREE.Vector3(), look = new THREE.Vector3();
 function updateCamera(dt) {
   const sh = state === 'menu' ? ships.reduce((a, b) => (a.s > b.s ? a : b)) : player;
@@ -614,28 +830,58 @@ function updateCamera(dt) {
   const tall = clamp(1.3 - camera.aspect, 0, 0.9); // portrait phones: pull back and widen, or your ship fills half the screen
   const back = state === 'menu' ? 11 : 7 + tall * 5;
   pathAt(sh.s - back, camPos).add(radial(camA, _q).multiplyScalar(state === 'menu' ? 1.5 : 2.4 + tall * 0.8));
-  pathAt(sh.s + 16, look).add(radial(sh.a, _q).multiplyScalar(3.4));
+  pathAt(sh.s + 16, look).add(radial(sh.a, _q).multiplyScalar(state === 'menu' ? 3.4 : 4.1));
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.up.copy(radial(camA, _q).negate());
   camera.lookAt(look);
   const fov = 68 + (sh.v - 60) * 0.18 + (sh.boost > 5 ? 4 : 0);
   camera.fov = damp(camera.fov, clamp(fov, 64, 82) + tall * 22, 3, dt);
+  // menu on a wide screen: the card sits left, so slide the picture right and keep the race in view
+  const W = innerWidth, H = innerHeight, shift = state === 'menu' && !$('menu').hidden && W >= 900 && H > 520 ? W * 0.2 : 0;
+  viewShift = damp(viewShift, shift, 4, dt || 1);
+  if (viewShift > 1) camera.setViewOffset(W, H, -viewShift, 0, W, H); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  // walls you have just passed are between the camera and your ship: hide them so a crash doesn't fill the screen
+  for (let k = Math.max(0, sh.next - 3); k < Math.min(C.obs.length, sh.next + 2); k++) { const o = C.obs[k]; o.grp.visible = !(o.s + o.depth > sh.s - back - 1 && o.s < sh.s - 0.3); }
   space.position.copy(camera.position);
-  // streaks of light inside the tube for speed
-  for (let i = 0; i < (dt ? 2 : 0); i++) {
-    const s = sh.s + rand(40, 90);
-    pathAt(s, _p).add(radial(rand(0, TAU), _q).multiplyScalar(rand(1.5, 6.2)));
-    parts.emit(_p, _q.set(0, 0, 0), new THREE.Color().setHSL(C.def.hue + rand(-0.05, 0.05), 1, 0.7), 1.2, 0);
+  updateSpeedLines(sh);
+}
+// Speed lines: thin streaks fixed in the tube that you fly past; longer and brighter the faster you go.
+const SL_N = 120, slPos = new Float32Array(SL_N * 6), slCol = new Float32Array(SL_N * 6), sl = [];
+const slGeo = new THREE.BufferGeometry();
+slGeo.setAttribute('position', new THREE.BufferAttribute(slPos, 3));
+slGeo.setAttribute('color', new THREE.BufferAttribute(slCol, 3));
+const speedLines = new THREE.LineSegments(slGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+speedLines.frustumCulled = false;
+scene.add(speedLines);
+for (let i = 0; i < SL_N; i++) sl.push({ s: -1e9, a: 0, r: 0, k: 0 });
+function updateSpeedLines(sh) {
+  const boosting = sh.boost > 5;
+  const len = clamp(sh.v * 0.1, 2, 11) * (boosting ? 1.7 : 1);
+  const lum = (clamp((sh.v - 45) / 60, 0.15, 1) * 0.55 + (boosting ? 0.6 : 0)) * (state === 'menu' ? 0.7 : 1);
+  const tint = C.accent;
+  for (let i = 0; i < SL_N; i++) {
+    const l = sl[i];
+    if (l.s < sh.s - 12 || l.s > sh.s + 170) { l.s = sh.s + rand(l.s < -1e8 ? 0 : 60, 170); l.a = rand(0, TAU); l.r = Math.random() < 0.6 ? rand(5.2, 6.8) : rand(1.5, 5); l.k = rand(0.5, 1); }
+    radial(l.a, _q);
+    pathAt(l.s, _p).addScaledVector(_q, l.r);
+    pathAt(l.s + len * l.k, _r).addScaledVector(_q, l.r);
+    const j = i * 6;
+    slPos[j] = _p.x; slPos[j + 1] = _p.y; slPos[j + 2] = _p.z;
+    slPos[j + 3] = _r.x; slPos[j + 4] = _r.y; slPos[j + 5] = _r.z;
+    const b = lum * l.k;
+    slCol[j] = (0.6 + tint.r * 0.4) * b; slCol[j + 1] = (0.6 + tint.g * 0.4) * b; slCol[j + 2] = (0.7 + tint.b * 0.3) * b;
+    slCol[j + 3] = slCol[j + 4] = slCol[j + 5] = 0;
   }
+  slGeo.attributes.position.needsUpdate = slGeo.attributes.color.needsUpdate = true;
 }
 function update(dt) {
   if (state === 'count') {
     countdown -= dt;
     const n = Math.ceil(countdown);
-    if (n < lastBeep && n >= 1 && n <= 3) { lastBeep = n; banner(String(n)); Sound.beep(false); }
-    if (countdown <= 0) { state = 'race'; banner('GO!'); Sound.beep(true); }
+    if (n < lastBeep && n >= 1 && n <= 3) { lastBeep = n; banner(String(n)); Sfx.tick(); }
+    if (countdown <= 0) { state = 'race'; banner('GO!'); Sfx.go(); }
   } else raceTime += dt;
   for (const sh of ships) stepShip(sh, dt);
   // side-by-side bumps
@@ -646,7 +892,7 @@ function update(dt) {
       const push = (0.27 - Math.abs(da)) * 0.5 * Math.sign(da || 1);
       a.a = wrapA(a.a - push); b.a = wrapA(b.a + push);
       a.w -= push * 8; b.w += push * 8;
-      if ((a.isPlayer || b.isPlayer) && state === 'race') { Sound.hit(0.3); shake = Math.max(shake, 0.2); }
+      if ((a.isPlayer || b.isPlayer) && state === 'race' && !(a.bumpT > raceTime || b.bumpT > raceTime)) { Sfx.bump(); shake = Math.max(shake, 0.2); a.bumpT = b.bumpT = raceTime + 0.35; }
     }
   }
   for (const o of C.obs) if (o.spin) o.grp.rotation.z = o.spin * raceTime;
@@ -665,7 +911,8 @@ function updateHud(dt) {
   $('posOf').textContent = `of ${ships.length}`;
   $('time').textContent = fmtTime(raceTime);
   $('spd').textContent = Math.round(player.v * 12);
-  $('draft').textContent = player.boost > 5 ? '⚡ BOOST' : player.drafting ? '≋ SLIPSTREAM' : '';
+  $('spdBar').firstChild.style.width = clamp((player.v - 20) / 110, 0, 1) * 100 + '%';
+  $('draft').textContent = player.boost > 5 ? '» BOOST «' : player.drafting ? '≋ SLIPSTREAM' : '';
   for (const sh of ships) sh.dot.style.left = clamp(sh.s / C.len, 0, 1) * 100 + '%';
   if (state === 'race' && raceTime > 4 && !player.finished && place < lastPlace) popText(place === 1 ? 'You lead!' : `Up to ${ordinal(place)}`);
   if (state === 'race') lastPlace = place;
@@ -680,15 +927,17 @@ function frame(now) {
   if (!paused) {
     update(dt);
     parts.update(dt);
-    if (state === 'race' || state === 'count') { updateHud(dt); if (!player.finished) guide.update(dt); Sound.setEngine(clamp((player.v - 40) / 80, 0, 1), player.boost > 5 ? 1 : 0); }
+    if (state === 'race' || state === 'count') { updateHud(dt); if (!player.finished) guide.update(dt); Sfx.setEngine(clamp((player.v - 40) / 80, 0, 1), player.boost > 5 ? 1 : 0); }
   }
   updateCamera(paused ? 0 : dt);
   gfx.render(dt);
 }
-showMenu();
-requestAnimationFrame((t) => {
-  frame(t); $('load')?.remove(); Portal.loaded();
-  if (onPortal) startRace(); // every portal player lands straight in a race (CrazyGames QA 'First gameplay start')
+modelsReady.then(() => {
+  showMenu();
+  requestAnimationFrame((t) => {
+    frame(t); $('load')?.remove(); Portal.loaded();
+    if (onPortal) startRace(); // every portal player lands straight in a race (CrazyGames QA 'First gameplay start')
+  });
 });
 
 window.__tr = {
@@ -699,4 +948,5 @@ window.__tr = {
   courses: COURSES, courseLock,
   setCourse(i, d) { courseIdx = i; if (d != null) diffIdx = d; },
   autopilot(on) { auto = on; },
+  get paused() { return paused; }, audio: Sfx, scene, parts, speedLines,
 };
