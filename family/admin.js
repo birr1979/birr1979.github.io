@@ -121,6 +121,7 @@ function openFamily(id, data) {
   $("code").textContent = id;
   saved = data.config ? JSON.parse(data.config) : null;
   if (saved) fillForm(saved);
+  migrate();
   onSnapshot(doc(db, "families", id, "device", "status"), (snap) => {
     if (!snap.exists()) return;
     const d = snap.data();
@@ -471,6 +472,22 @@ $("form").addEventListener("change", onChange);
 window.addEventListener("beforeunload", (e) => { if (isDirty()) e.preventDefault(); });
 
 $("discard").onclick = () => { fillForm(saved || deviceConfig || {}); toast("Changes discarded."); };
+
+// One-time fixes to saved settings, recorded in the config so a parent's later removal sticks.
+async function migrate() {
+  if (!saved?.limits) return;
+  const done = saved.migrations || [];
+  if (done.includes("pl-account")) return;
+  const sites = saved.limits.allowedSites || [];
+  const add = !sites.includes("account.premierleague.com");
+  const cfg = { ...saved, limits: { ...saved.limits, allowedSites: add ? [...sites, "account.premierleague.com"] : sites },
+    migrations: [...done, "pl-account"], version: Date.now() };
+  try {
+    await write(cfg);
+    if (add && !isDirty()) fillForm(cfg);
+    if (add) toast("Added account.premierleague.com to the always-allowed websites.");
+  } catch (e) { console.warn("migration", e); }
+}
 
 async function write(cfg) {
   await updateDoc(doc(db, "families", familyId), { config: JSON.stringify(cfg), updatedAt: Date.now() });
