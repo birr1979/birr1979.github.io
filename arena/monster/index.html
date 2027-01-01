@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
 <title>Road Star: Sky Rush</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23ffb21f' d='M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.2l-5.8 3.2 1.2-6.5L2.6 9.4l6.5-.8z'/></svg>">
 <link rel="stylesheet" href="../arena.css">
 <script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
 <style>
@@ -82,6 +82,75 @@
   @media (max-width: 560px) { #hud .tc { top: calc(60px + var(--sat)); } .hud .tl { top: calc(118px + var(--sat)); } }
   @media (max-height: 520px) { #menu .sub, #menu .keys, #daily { display: none; } #menu .card { padding: 12px 16px; } .logo .title { font-size: 34px; } .play { padding: 8px 14px; margin-bottom: 8px; } .play b { font-size: 18px; }
     .chals .opt .ci { font-size: 16px; } .chals .opt b { min-height: 0; } #menu { place-items: start start; padding: 10px 12px 10px 66px; } }
+  /* icons: inline SVG everywhere (no emoji) */
+  .i { width: 1.15em; height: 1.15em; display: inline-block; vertical-align: -0.2em; flex: none; }
+  .srow { display: inline-flex; gap: 1px; vertical-align: -0.15em; } .srow .i { width: 1em; height: 1em; color: rgba(255, 255, 255, .22); } .srow .on .i { color: var(--gold); filter: drop-shadow(0 0 4px rgba(255, 178, 31, .6)); }
+  .chals .opt .ci .i { width: 22px; height: 22px; color: var(--cyan); }
+  .chals .opt.on .ci .i { color: #fff; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: 0; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
+  .daily .i { color: var(--gold); }
+  .bigstars span .i { width: 56px; height: 56px; color: var(--gold); filter: drop-shadow(0 3px 0 #b9560c) drop-shadow(0 0 14px rgba(255, 178, 31, .6)); }
+  .bigstars .off .i { color: #31415e; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .35)); }
+  .bigstars .off { filter: none; }
+  table.res td:first-child .i { color: var(--cyan); width: 22px; height: 22px; }
+  .medal { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 14px; font-weight: 900; color: #2a1200; background: #8a9ab8; }
+  .medal.m0 { background: linear-gradient(180deg, #ffe066, #ffb21f); } .medal.m1 { background: linear-gradient(180deg, #f4f8ff, #aebbd0); } .medal.m2 { background: linear-gradient(180deg, #ffb27a, #c9702e); }
+  #resNew .i, #resDay .i { color: var(--gold); }
+  #resSub .goals { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 6px; font-size: 13px; font-weight: 700; }
+  #resSub .goals > span { opacity: .55; } #resSub .goals > span.met { opacity: 1; color: var(--ink); }
+  #resSub .goals .srow .i { color: var(--gold); }
+  #goal b { color: var(--gold); letter-spacing: .04em; text-transform: uppercase; font-size: 13px; }
+  .tbtn .i { width: 34px; height: 34px; }
+  #coach .i { width: 20px; height: 20px; vertical-align: -4px; }
+  /* level select */
+  .lvcard { width: min(600px, 100%); padding: 16px 18px 14px; }
+  .lvhead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .lvhead .title { font-size: 38px; margin: 0; flex: 1; }
+  .lvhead .btn { padding: 8px 14px 8px 10px; font-size: 14px; }
+  .lvtotal { font-weight: 900; font-size: 18px; color: var(--gold); white-space: nowrap; } .lvtotal .i { vertical-align: -0.15em; }
+  .lvgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .lv { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; border-radius: 14px; cursor: pointer; font: inherit; color: var(--ink);
+    border: 1px solid var(--line); background: linear-gradient(180deg, rgba(79, 165, 235, .32), rgba(25, 70, 130, .28)); box-shadow: 0 3px 0 rgba(0, 0, 0, .35); transition: transform .12s; }
+  .lv:hover { transform: translateY(-2px); }
+  .lv b { font-size: 22px; font-weight: 900; font-style: italic; line-height: 1; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
+  .lv .srow .i { width: 13px; height: 13px; }
+  .lv small { font-size: 11px; font-weight: 700; color: var(--dim); }
+  .lv.dusk { background: linear-gradient(180deg, rgba(255, 140, 80, .34), rgba(140, 50, 90, .3)); }
+  .lv.night { background: linear-gradient(180deg, rgba(60, 80, 170, .45), rgba(10, 16, 48, .6)); }
+  .lv.show { border-color: rgba(255, 210, 60, .75); box-shadow: 0 3px 0 rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 210, 60, .45); }
+  .lv.next { border-color: var(--cyan); box-shadow: 0 0 0 2px var(--cyan), 0 0 18px rgba(25, 211, 255, .5); animation: nextGlow 1.6s ease-in-out infinite; }
+  @keyframes nextGlow { 50% { box-shadow: 0 0 0 2px var(--cyan), 0 0 6px rgba(25, 211, 255, .2); } }
+  .lv.locked { background: rgba(255, 255, 255, .04); color: rgba(255, 255, 255, .45); box-shadow: none; }
+  .lv.locked b .i { width: 20px; height: 20px; }
+  .lv.nope { animation: nope .35s; } @keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .lvfoot { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .sks { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sk { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; padding: 0; display: grid; place-items: center; color: #fff;
+    border: 3px solid var(--t); background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .55), transparent 45%), var(--c); box-shadow: 0 0 10px var(--t); }
+  .sk.on { outline: 3px solid #fff; outline-offset: 2px; }
+  .sk.locked { filter: saturate(.25) brightness(.55); box-shadow: none; }
+  .sk.locked .i { width: 15px; height: 15px; filter: drop-shadow(0 1px 1px #000); }
+  .lvnote { margin: 10px 0 0; font-size: 13px; color: var(--dim); min-height: 1.3em; } .lvnote b { color: var(--ink); } .lvnote .i { color: var(--gold); }
+  #result .btns .btn .i { width: 20px; height: 20px; }
+  .btn[hidden] { display: none; }
+  @media (max-width: 480px) { .lvhead .title { font-size: 28px; } .lvhead { gap: 8px; } .lvtotal { font-size: 15px; } .lv b { font-size: 19px; } .lvgrid { gap: 6px; }
+    #result .btns .btn:first-child { flex-basis: 100%; } #result .btns .btn { flex: 1; } .chals .opt .stars { white-space: nowrap; font-size: 11.5px; } }
+  .lvhead .title { white-space: nowrap; }
+  @media (max-width: 900px) { #goal { max-width: 62vw; } }
+  /* short screens (800x450 iframes, phones on their side): compact result card, smaller HUD, hints at the bottom, clear of the car */
+  @media (max-height: 520px) {
+    #result .card { padding: 10px 16px 12px; } #resTitle { font-size: 30px !important; margin-top: 4px !important; }
+    #resSub { margin-bottom: 6px; font-size: 13px; } #resSub .goals { margin-top: 2px; font-size: 12px; }
+    #resNew, #result .earned { padding: 5px 8px; margin: 2px 0 4px; font-size: 13px; }
+    #result table.res { margin: 4px 0; } #result table.res td { padding: 5px 8px; }
+    #result .btns { margin-top: 8px; } #result .btns .btn { padding: 9px 14px; font-size: 15px; }
+    .hud .br, .hud .tl { padding: 5px 10px 6px; } .hud .big { font-size: 30px; } .hud .br .bar { width: 120px; height: 9px; } .hud .br .lbl { margin-top: 2px !important; }
+    body #coach { top: auto; bottom: 14px; font-size: 14px; padding: 6px 14px 6px 8px; } body #coach kbd { font-size: 14px; min-width: 30px; padding: 3px 8px; } body #coach b { font-size: 14px; padding: 4px 10px; }
+    #goal { font-size: 13px; }
+  }
+  @media (max-height: 520px) { .lvcard { padding: 10px 14px; } .lvhead { margin-bottom: 8px; } .lvhead .title { font-size: 28px; } .lv { height: 50px; } .lvgrid { gap: 6px; }
+    .lvfoot { margin-top: 8px; } .sk { width: 28px; height: 28px; } .lvnote { margin-top: 6px; }
+    #levels { padding-top: 8px; padding-bottom: 8px; } .bigstars span .i { width: 40px; height: 40px; } }
 </style>
 </head>
 <body>
@@ -89,7 +158,7 @@
 <div id="load"><i></i>Road Star</div>
 <div id="pop"></div>
 <div class="icons left"><!--home--><a class="ic" href="../" title="All games">⌂</a><!--/home--><button class="ic" id="pauseBtn" title="Pause" hidden>⏸</button></div>
-<div class="icons"><button class="ic" id="muteBtn" title="Sound">🔊</button></div>
+<div class="icons"><button class="ic" id="muteBtn" title="Sound" aria-label="Sound"></button></div>
 
 <div class="hud" id="hud" hidden>
   <div class="tl"><div class="big" id="main">0</div><div class="lbl" id="mainLbl">points</div></div>
@@ -102,7 +171,7 @@
 </div>
 
 <div class="tc-wrap" id="touch">
-  <div><button class="tbtn" id="tLeft" aria-label="Left">◀</button><button class="tbtn" id="tRight" aria-label="Right">▶</button></div>
+  <div><button class="tbtn" id="tLeft" aria-label="Left"></button><button class="tbtn" id="tRight" aria-label="Right"></button></div>
   <div><button class="tbtn" id="tBrake">BRAKE<br>FLIP</button><button class="tbtn hot" id="tNitro">NITRO</button></div>
 </div>
 
@@ -110,32 +179,41 @@
   <div class="card">
     <div class="logo"><h1 class="title">Road Star</h1><span class="skyrush">Sky Rush</span></div>
     <p class="sub">Monster trucks, giant jumps and a car that flies. <b id="total">0 / 21</b> ★ earned.</p>
-    <button class="btn play" id="go"><span class="pi">▶</span><span><b id="goName">Play</b><small id="goNote"></small></span></button>
+    <button class="btn play" id="go"><span class="pi"></span><span><b id="goName">Play</b><small id="goNote"></small></span></button>
     <button class="daily" id="daily"></button>
     <div class="lbl">Challenges</div>
     <div class="chals" id="chalOpts"></div>
     <div id="truckRow"><div class="lbl">Truck</div><div class="row" id="truckOpts"></div></div>
-    <div class="btns"><button class="btn ghost" id="toGarage">🎨 Garage</button><button class="btn ghost" data-settings>⚙️ Settings</button></div>
+    <div class="btns"><button class="btn ghost" id="toLevels" data-icon="grid" hidden>Levels</button><button class="btn ghost" id="toGarage" data-icon="paint">Garage</button><button class="btn ghost" data-settings data-icon="gear">Settings</button></div>
     <div class="keys desk-only" id="keysDesk"></div>
     <div class="keys touch-only" id="keysTouch"></div>
   </div>
 </div>
 
 <div id="garage" hidden>
-  <div class="gh"><b>🎨 Garage</b><button class="btn" id="gDone">Done</button></div>
+  <div class="gh"><b>Garage</b><button class="btn" id="gDone">Done</button></div>
   <div class="row" id="gTrucks"></div>
-  <div id="gLock" hidden><span id="gLockTxt"></span><button class="btn" id="gAd">▶ Watch ad, unlock now</button></div>
+  <div id="gLock" hidden><span id="gLockTxt"></span><button class="btn" id="gAd" data-icon="play">Watch ad, unlock now</button></div>
   <div class="scroll">
     <div id="gOpts"></div>
     <div class="lbl">Race number</div>
-    <div class="numrow"><input id="gNum" inputmode="numeric" maxlength="2" placeholder="–" aria-label="Race number"><button class="btn ghost" id="gRandom">🎲 Surprise me</button><button class="btn ghost" id="gReset">↺ Reset</button></div>
+    <div class="numrow"><input id="gNum" inputmode="numeric" maxlength="2" placeholder="–" aria-label="Race number"><button class="btn ghost" id="gRandom">Surprise me</button><button class="btn ghost" id="gReset" data-icon="retry">Reset</button></div>
   </div>
 </div>
 
 <div class="screen" id="pause" hidden>
   <div class="card" style="width:min(380px,100%)">
     <h1 class="title" style="font-size:44px">Paused</h1>
-    <div class="btns"><button class="btn" id="resume">▶ Resume</button><button class="btn ghost" id="restart">↻ Restart</button><button class="btn ghost" data-settings>⚙️ Settings</button><button class="btn ghost" id="quit">Menu</button></div>
+    <div class="btns"><button class="btn" id="resume" data-icon="play">Resume</button><button class="btn ghost" id="restart" data-icon="retry">Restart</button><button class="btn ghost" data-settings data-icon="gear">Settings</button><button class="btn ghost" id="quit">Menu</button></div>
+  </div>
+</div>
+
+<div class="screen" id="levels" hidden>
+  <div class="card lvcard">
+    <div class="lvhead"><button class="btn ghost" id="lvBack" data-icon="back" aria-label="Back to menu">Back</button><h2 class="title">Sky Rush</h2><span class="lvtotal" id="lvTotal"></span></div>
+    <div class="lvgrid" id="lvGrid"></div>
+    <div class="lvfoot"><div class="lbl">Volt Star colour</div><div class="sks" id="lvSkins"></div></div>
+    <p class="lvnote" id="lvNote"></p>
   </div>
 </div>
 
@@ -147,7 +225,7 @@
     <div class="earned" id="resDay" hidden></div>
     <div id="resNew" hidden></div>
     <table class="res" id="resTable"></table>
-    <div class="btns"><button class="btn" id="again">↻ Try again</button><button class="btn ghost" id="next">Next ▶</button><button class="btn ghost" id="toMenu">Menu</button></div>
+    <div class="btns"><button class="btn" id="again">Try again</button><button class="btn ghost" id="next">Next</button><button class="btn ghost" id="toMenu">Menu</button></div>
   </div>
 </div>
 <script type="module" src="monster.js"></script>

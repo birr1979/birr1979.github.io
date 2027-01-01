@@ -8,6 +8,7 @@ import { OPTIONS, lookFor, setCustom, resetCustom, randomCustom, artUV, artTextu
 import { updateCrowd, setNight, addPeople, addWavers, thinCrowd, fullCrowd, clearCrowd } from './crowd.js';
 import { ART, loadModels, repaint as repaintKit, has } from './models.js';
 import { loadSfx, silence } from './sfx.js';
+import { LEVELS, STAR_TIMES, SKINS, buildRoute, rng } from './levels.js';
 
 /* ---------------- data ---------------- */
 const G = 24, RW = 1.25, REST = 0.75, MAXC = 1.15;   // gravity, wheel radius, suspension travel
@@ -38,17 +39,18 @@ const CIRCUIT_B = [[0, 0, 0], [120, 0, 15], [230, 6, -30], [285, 10, -130], [190
 const WILD = [[0, 0, 0], [110, 3, -60], [230, 9, -20], [265, 14, 100], [150, 6, 165], [40, 2, 100], [-70, 7, 190], [-210, 14, 190], [-265, 8, 60], [-180, 2, -40], [-230, 9, -160], [-90, 12, -220], [60, 5, -190], [40, 0, -100], [-60, 0, -60]];
 
 const CHALS = [
-  { id: 'race', icon: '🏁', name: 'Canyon Race', note: '3 laps vs 3 rivals', theme: DAY, map: 'track', pts: CIRCUIT_A, laps: 3, goal: 'Finish first! Nitro on the straights.' },
-  { id: 'crush', icon: '💥', name: 'Car Crush', note: 'smash it all · 60 s', theme: DUSK, map: 'arena', time: 60, stars: [4000, 9000, 16000], goal: 'Crush cars fast to build a combo.' },
-  { id: 'air', icon: '🤸', name: 'Big Air Show', note: 'flips and rolls · 75 s', theme: DAY, map: 'arena', time: 75, stars: [4000, 10000, 18000], goal: 'Hit ramps. Hold brake in the air to backflip.' },
-  { id: 'dash', icon: '🚩', name: 'Wild Dash', note: '18 gates, no road', theme: DUSK, map: 'wild', pts: WILD, gates: 18, time: 120, stars: [80, 63, 52], goal: 'Follow the arrow through every gate.' },
-  { id: 'jump', icon: '🚌', name: 'Mega Jump', note: 'longest jump · 3 tries', theme: DAY, map: 'jump', stars: [130, 180, 210], goal: 'Full speed! Time your nitro for the ramp.' },
-  { id: 'boss', icon: '👹', name: 'Boss Duel', note: '1 vs 1 at night', theme: NIGHT, map: 'track', pts: CIRCUIT_B, laps: 3, goal: 'Beat GOLIATH, the undefeated giant.' },
-  { id: 'sky', icon: '🚀', name: 'Sky Rush', note: 'fly the Volt Star · 20 rings', theme: DAY, map: 'sky', hoops: 20, time: 120, stars: [60, 46, 38], goal: 'Take off and fly through every ring!' },
+  { id: 'race', name: 'Canyon Race', note: '3 laps vs 3 rivals', theme: DAY, map: 'track', pts: CIRCUIT_A, laps: 3, goal: 'Finish first! Nitro on the straights.' },
+  { id: 'crush', name: 'Car Crush', note: 'smash it all · 60 s', theme: DUSK, map: 'arena', time: 60, stars: [4000, 9000, 16000], goal: 'Crush cars fast to build a combo.' },
+  { id: 'air', name: 'Big Air Show', note: 'flips and rolls · 75 s', theme: DAY, map: 'arena', time: 75, stars: [4000, 10000, 18000], goal: 'Hit ramps. Hold brake in the air to backflip.' },
+  { id: 'dash', name: 'Wild Dash', note: '18 gates, no road', theme: DUSK, map: 'wild', pts: WILD, gates: 18, time: 120, stars: [80, 63, 52], goal: 'Follow the arrow through every gate.' },
+  { id: 'jump', name: 'Mega Jump', note: 'longest jump · 3 tries', theme: DAY, map: 'jump', stars: [130, 180, 210], goal: 'Full speed! Time your nitro for the ramp.' },
+  { id: 'boss', name: 'Boss Duel', note: '1 vs 1 at night', theme: NIGHT, map: 'track', pts: CIRCUIT_B, laps: 3, goal: 'Beat GOLIATH, the undefeated giant.' },
+  { id: 'sky', name: 'Sky Rush', note: 'fly the Volt Star · 20 rings', theme: DAY, map: 'sky', hoops: 20, time: 120, stars: [60, 46, 38], goal: 'Take off and fly through every ring!' },
 ];
 // Sky Rush flight line (x, height, z): the rings are spread evenly along it.
 const SKYP = [[0, 20, 235], [0, 30, 120], [50, 44, 25], [145, 56, -45], [245, 48, -30], [292, 36, 70], [250, 62, 170], [150, 78, 225], [45, 52, 150], [-60, 36, 40], [-165, 56, -40], [-262, 46, 35], [-285, 66, 165], [-190, 82, 245], [-95, 46, 290]];
 const VOLT = { name: 'Volt Star', color: 0xf2f5fa, trim: 0x19d3ff };
+const THEMES = { day: DAY, dusk: DUSK, night: NIGHT }, RING = 0x19d3ff, RING_BOOST = 0xff3fd0, RING_NEXT = 0xffc21c;
 
 /* ---------------- scene ---------------- */
 const scene = new THREE.Scene();
@@ -206,7 +208,7 @@ function buildMap(ch) {
   world = new THREE.Group();
   scene.add(world);
   const th = ch.theme;
-  M = { ch, H: new Float32Array((CELLS + 1) ** 2), ramps: [], path: ch.pts ? buildPath(ch.pts) : null, props: [], rings: [], gates: [], knock: [], cans: [], people: [], balloons: [], hoops: [], spires: [] };
+  M = { ch, H: new Float32Array((CELLS + 1) ** 2), ramps: [], path: ch.pts ? buildPath(ch.pts) : null, props: [], rings: [], gates: [], knock: [], cans: [], people: [], balloons: [], hoops: [], spires: [], arches: [] };
   setNight(th.night); clearCrowd();
   scene.fog = new THREE.Fog(th.fog, 160, 900);
   hemi.color.set(th.hemi[0]); hemi.groundColor.set(th.hemi[1]); hemi.intensity = th.hemi[2];
@@ -327,20 +329,38 @@ function layout(ch) {
     for (const i of straights(path, 5, 6, 30, 60)) { const p = path.P[i]; addRamp('kick', p.x, p.z, path.H[i], 13, 2.8, 12, 0, 1.4); }
     for (let k = 0; k < 9; k++) { const i = Math.floor(((k + 0.4) / 9) * path.N), p = path.P[i]; addCan(p.x, p.z); }
   } else if (ch.map === 'sky') {
-    const curve = new THREE.CatmullRomCurve3(SKYP.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
-    for (let k = 0; k < ch.hoops; k++) {
-      const u = k / (ch.hoops - 1), p = curve.getPointAt(u), n = curve.getTangentAt(u);
-      p.y = clamp(p.y, heightAt(p.x, p.z) + 16, 150);
-      M.hoops.push({ p, n, k });
+    const L = ch.lvl, size = 7 * (L?.scale || 1);
+    let line, R = Math.random;
+    if (!L || L.classic) { // the original Sky Rush line
+      const curve = new THREE.CatmullRomCurve3(SKYP.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+      for (let k = 0; k < ch.hoops; k++) {
+        const u = k / (ch.hoops - 1), p = curve.getPointAt(u), n = curve.getTangentAt(u);
+        p.y = clamp(p.y, heightAt(p.x, p.z) + 16, 150);
+        M.hoops.push({ p, p0: p.clone(), n, k, size });
+      }
+      line = curve.getSpacedPoints(240);
+      R = rng(4);
+    } else {
+      const route = buildRoute(L, heightAt);
+      route.rings.forEach((r, k) => { const p = new V(r.x, r.y, r.z); M.hoops.push({ p, p0: p.clone(), n: new V(r.tx, r.ty, r.tz).normalize(), k, size: r.boost ? size * 1.2 : size, boost: r.boost, arch: r.arch, move: r.move }); });
+      line = route.line; R = rng(L.seed * 31 + 5);
+    }
+    for (const h of M.hoops) { h.side = new V(h.n.z, 0, -h.n.x).normalize(); h.up = new V().crossVectors(h.side, h.n).normalize(); if (h.up.y < 0) h.up.negate(); }
+    // rock arches to fly under: two pillars and a slab across the top
+    M.arches = [];
+    for (const h of M.hoops) if (h.arch) {
+      const half = size + 8, top = h.p.y + size + 2;
+      for (const s of [-1, 1]) { const x = h.p.x + h.side.x * half * s, z = h.p.z + h.side.z * half * s, y = heightAt(x, z) - 3; M.spires.push({ x, z, w: 4.2, h: top + 5 - y, y, pillar: true }); }
+      M.arches.push({ h, p: h.p.clone(), side: h.side, n: new V(h.n.x, 0, h.n.z).normalize(), half: half + 4, yb: top, yt: top + 6 });
     }
     // rock spires to weave between, kept off the runway and clear of the flight line
-    const line = curve.getSpacedPoints(240);
-    for (let t = 0; t < 900 && M.spires.length < 24; t++) {
-      const x = rand(-340, 340), z = rand(-340, 340), w = rand(7, 13);
+    const rr = (a, b) => a + R() * (b - a);
+    for (let t = 0; t < 900 && M.spires.length < 24 + M.arches.length * 2; t++) {
+      const x = rr(-340, 340), z = rr(-340, 340), w = rr(7, 13);
       if (Math.abs(x) < 70 && z > 60) continue;
       if (line.some((q) => Math.hypot(q.x - x, q.z - z) < w + 34)) continue;
       if (M.spires.some((o) => Math.hypot(o.x - x, o.z - z) < o.w + w + 24)) continue;
-      M.spires.push({ x, z, w, h: rand(50, 125), y: heightAt(x, z) - 3 });
+      M.spires.push({ x, z, w, h: rr(50, 125), y: heightAt(x, z) - 3 });
     }
   } else { // jump strip: run-up heads towards -z
     const r = addRamp('kick', 0, 105, 0, 42, 15, 20, 0, 1.7);
@@ -515,20 +535,38 @@ function scenery(ch, th) {
     M.spires.forEach((o, i) => sp.setMatrixAt(i, _m.compose(new V(o.x, o.y, o.z), _q.setFromAxisAngle(up, rand(0, 6)), _s.set(o.w, o.h, o.w))));
     sp.castShadow = shadows; world.add(sp);
   }
-  const hoopGeo = new THREE.TorusGeometry(7, 0.55, 12, 48), discGeo = new THREE.CircleGeometry(6.6, 40);
+  const hoopGeo = new THREE.TorusGeometry(7, 0.55, 12, 48), discGeo = new THREE.CircleGeometry(6.6, 40), innerGeo = new THREE.TorusGeometry(5.4, 0.22, 8, 40);
+  const chevGeo = new THREE.ShapeGeometry(new THREE.Shape([[-1.6, -0.9], [0, 0.7], [1.6, -0.9], [1.6, 0.1], [0, 1.7], [-1.6, 0.1]].map(([x, y]) => new THREE.Vector2(x, y))));
   M.hoops.forEach((h) => {
-    h.mat = new THREE.MeshBasicMaterial({ color: bright(0x19d3ff, 1.6) });
-    h.fill = new THREE.MeshBasicMaterial({ color: 0x19d3ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    h.g = new THREE.Group(); h.g.position.copy(h.p); h.g.lookAt(_r.copy(h.p).add(h.n));
-    h.g.add(new THREE.Mesh(hoopGeo, h.mat), new THREE.Mesh(discGeo, h.fill)); world.add(h.g);
+    h.col = h.boost ? RING_BOOST : RING;
+    h.mat = new THREE.MeshBasicMaterial({ color: bright(h.col, 1.6) });
+    h.fill = new THREE.MeshBasicMaterial({ color: h.col, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    h.g = new THREE.Group(); h.g.position.copy(h.p); h.g.lookAt(_r.copy(h.p).add(h.n)); h.g.scale.setScalar(h.size / 7);
+    h.spin = new THREE.Group(); h.g.add(h.spin);
+    h.spin.add(new THREE.Mesh(hoopGeo, h.mat)); h.g.add(new THREE.Mesh(discGeo, h.fill));
+    if (h.boost) { // boost ring: a second ring inside and forward chevrons
+      h.spin.add(new THREE.Mesh(innerGeo, h.mat));
+      for (const y of [-2.2, 1.2]) { const c = new THREE.Mesh(chevGeo, h.fill); c.position.y = y; c.rotation.x = Math.PI; h.g.add(c); }
+    }
+    world.add(h.g);
   });
+  // arch slabs (the pillars are drawn with the spires)
+  const slabKey = ['rockA', 'rockB', 'rockC'].find((k) => ART[k]);
+  for (const a of M.arches) {
+    const len = a.half * 2 + 8, mid = (a.yb + a.yt) / 2;
+    const o = slabKey ? new THREE.Mesh(ART[slabKey].geo, ART[slabKey].mat) : new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: th.rock, flatShading: true }));
+    const sz = slabKey ? ART[slabKey].size : new V(1, 1, 1);
+    o.scale.set(len / sz.x, (a.yt - a.yb + 3) / sz.y, 9 / sz.z);
+    o.position.set(a.p.x, slabKey ? a.yb - 1 : mid, a.p.z); o.rotation.y = Math.atan2(-a.side.z, a.side.x);
+    o.castShadow = o.receiveShadow = shadows; world.add(o);
+  }
   // checkpoint gates
   M.gates.forEach((g, i) => {
     g.y = heightAt(g.x, g.z);
     g.g = new THREE.Group(); g.g.position.set(g.x, g.y, g.z); g.g.rotation.y = g.a;
     g.mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 15, 10), g.mat); p.position.set(s * 8.5, 5, 0); g.g.add(p); }
-    const t = canvasTex(512, 96, (c, w, h) => { const fin = i === M.gates.length - 1; c.fillStyle = fin ? '#111' : '#ff5a1f'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 66px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(fin ? '🏁 FINISH' : `GATE ${i + 1}`, w / 2, h / 2 + 4); });
+    const t = canvasTex(512, 96, (c, w, h) => { const fin = i === M.gates.length - 1; c.fillStyle = fin ? '#111' : '#ff5a1f'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 66px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(fin ? 'FINISH' : `GATE ${i + 1}`, w / 2, h / 2 + 4); });
     const b = new THREE.Mesh(new THREE.BoxGeometry(17.5, 3, 0.4), new THREE.MeshBasicMaterial({ map: t })); b.position.y = 11.5; g.g.add(b);
     world.add(g.g);
   });
@@ -954,6 +992,15 @@ const voltWing = new THREE.ExtrudeGeometry(new THREE.Shape([[0, -0.6], [2.7, 0.5
 const voltTyre = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 24).rotateZ(Math.PI / 2), voltRim = new THREE.CylinderGeometry(0.3, 0.3, 0.32, 20).rotateZ(Math.PI / 2);
 const voltRing = new THREE.TorusGeometry(0.31, 0.03, 6, 24).rotateY(Math.PI / 2), voltPad = new THREE.CircleGeometry(0.75, 24).rotateX(Math.PI / 2);
 let padTex = null, voltPaint = null;
+// Volt Star colours: the pearl body paint baked into the vertex colours is swapped for the chosen colour.
+const PEARL = [0.66, 0.7, 0.76], skinGeos = new Map();
+function skinGeo(geo, look) {
+  if (look.paint.every((v, i) => Math.abs(v - PEARL[i]) < 0.005)) return geo;
+  const key = geo.uuid + look.paint.join(); if (skinGeos.has(key)) return skinGeos.get(key);
+  const out = geo.clone(), c = out.attributes.color;
+  if (c) { out.setAttribute('color', c.clone()); const a = out.attributes.color.array; for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - PEARL[0]) < 0.01 && Math.abs(a[i + 1] - PEARL[1]) < 0.01 && Math.abs(a[i + 2] - PEARL[2]) < 0.01) a.set(look.paint, i); }
+  skinGeos.set(key, out); return out;
+}
 // Volt Star built on the Kenney sports coupe: pearl paint, neon sills, twin thrusters, fold-out wings, wheels that turn into hover pads.
 function makeKitFlyer(look) {
   const K = ART.coupe?.wheels?.length === 4 ? ART.coupe : ART.player, root = new THREE.Group(), g = new THREE.Group(); root.add(g);
@@ -963,7 +1010,7 @@ function makeKitFlyer(look) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.5, metalness: 0.4 }), wingMat = new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.25, metalness: 0.45 });
   const glow = new THREE.MeshBasicMaterial({ color: bright(look.trim, 2.2) });
   const m = (geo, mat, parent = g) => { const o = new THREE.Mesh(geo, mat); o.castShadow = shadows; parent.add(o); return o; };
-  m(K.geo, paint);
+  m(look.paint && !K.map ? skinGeo(K.geo, look) : K.geo, paint);
   for (const s of [-1, 1]) box(g, glow, 0.05, 0.05, L * 0.62, s * (W / 2 + 0.01), H * 0.2, 0).castShadow = false; // neon sills
   padTex ||= canvasTex(128, 128, (c) => { const q = c.createRadialGradient(64, 64, 4, 64, 64, 64); q.addColorStop(0, '#fff'); q.addColorStop(0.4, 'rgba(255,255,255,.5)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); });
   const flameMat = new THREE.MeshBasicMaterial({ color: look.trim, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -978,7 +1025,7 @@ function makeKitFlyer(look) {
   const wheels = K.wheels.map(({ pos, geo }) => {
     const r = geo.boundingBox.max.y, p = new THREE.Group(); p.position.copy(pos); g.add(p);
     const w = new THREE.Group(); p.add(w);
-    m(geo, paint, w);
+    m(look.paint && !K.map ? skinGeo(geo, look) : geo, paint, w);
     const ring = m(voltRing, glow, w); ring.scale.setScalar(r / 0.36); ring.position.x = Math.sign(pos.x) * (geo.boundingBox.max.x - geo.boundingBox.min.x) * 0.52;
     const pad = new THREE.Mesh(voltPad, padMat); pad.scale.setScalar(r / 0.42); pad.position.set(pos.x, 0.05, pos.z); g.add(pad);
     return { p, w, x: pos.x, z: pos.z, y0: pos.y, spin: 0, c: 0 };
@@ -1054,7 +1101,8 @@ function stepFly(t, dt, inp) {
     }
   } else {
     t.wingT = Math.min(1, t.wingT + dt * 2.2);
-    t.speed = damp(t.speed, t.boosting ? 76 : 52, 0.9, dt);
+    t.kick = Math.max(0, (t.kick || 0) - dt); // boost rings: a short burst at full boost speed
+    t.speed = t.kick > 0 ? Math.max(t.speed, damp(t.speed, 78, 3, dt)) : damp(t.speed, t.boosting ? 76 : 52, 0.9, dt);
     t.steer = damp(t.steer, inp.steer, 5, dt);
     t.yaw -= t.steer * 1.3 * dt;
     // up and down keys pitch; with no input, flight assist lines up with the next ring
@@ -1086,6 +1134,13 @@ function stepFly(t, dt, inp) {
     hx += nx * 0.5; hz += nz * 0.5; t.yaw = Math.atan2(-hx, -hz); t.steer = 0;
     if (t.bumpT <= 0) { t.speed = Math.max(28, t.speed * 0.7); t.bumpT = 0.6; if (t.isPlayer && state === 'play') { Sound.hit(0.9); shake = Math.max(shake, 0.6); pop('Bonk!'); } }
   }
+  for (const a of M.arches) { // the slab over an arch: glance off its underside (or its top)
+    _f.copy(t.pos).sub(a.p); const along = _f.x * a.n.x + _f.z * a.n.z, side = _f.x * a.side.x + _f.z * a.side.z;
+    if (Math.abs(along) > 5.5 || Math.abs(side) > a.half || t.pos.y < a.yb - 1.6 || t.pos.y > a.yt + 1.6) continue;
+    const below = t.pos.y < (a.yb + a.yt) / 2;
+    t.pos.y = below ? a.yb - 1.7 : a.yt + 1.7; t.pitch = below ? Math.min(t.pitch, -0.15) : Math.max(t.pitch, 0.15);
+    if (t.bumpT <= 0) { t.speed = Math.max(28, t.speed * 0.75); t.bumpT = 0.6; if (t.isPlayer && state === 'play') { Sound.hit(0.9); shake = Math.max(shake, 0.6); pop('Bonk!'); } }
+  }
   t.bumpT = (t.bumpT || 0) - dt;
   const lim = SIZE / 2 - 14;
   for (const k of ['x', 'z']) if (Math.abs(t.pos[k]) > lim) { // world edge: turn back towards the middle
@@ -1109,7 +1164,7 @@ function syncFly(t, dt) {
 /* ---------------- game state ---------------- */
 let state = 'menu', chIdx = clamp(store.get('mt-ch', 6), 0, CHALS.length - 1), truckIdx = clamp(store.get('mt-truck', 0), 0, 2);
 let trucks = [], player = null, time = 0, count = 0, lastBeep = 9, paused = false, shake = 0, frozen = false, auto = false, endT = 0;
-let demoGate = 0, hits = 0, score = 0, combo = 0, comboT = 0, crushed = 0, gate = 0, best = 0, jumps = [], jumpWait = 0, bestTrick = 0;
+let skyT = 0, fovKick = 0, demoGate = 0, hits = 0, score = 0, combo = 0, comboT = 0, crushed = 0, gate = 0, best = 0, jumps = [], jumpWait = 0, bestTrick = 0;
 const daily = dailyGoal('mt', [
   { text: 'Win a Canyon Race', ch: 0, test: (q) => q.id === 'race' && q.stars === 3 },
   { text: 'Score 8,000 in Car Crush', ch: 1, test: (q) => q.id === 'crush' && q.v >= 8000 },
@@ -1118,17 +1173,90 @@ const daily = dailyGoal('mt', [
   { text: 'Score 7,000 in the Big Air Show', ch: 2, test: (q) => q.id === 'air' && q.v >= 7000 },
   { text: 'Beat Goliath', ch: 5, test: (q) => q.id === 'boss' && q.stars === 3 },
   { text: 'Smash 18 things in Car Crush', ch: 1, test: (q) => q.id === 'crush' && crushed >= 18 },
-  { text: 'Fly Sky Rush in under 46 seconds', ch: 6, test: (q) => q.id === 'sky' && q.v && q.v <= 46 },
+  { text: 'Fly Sky Rush level 4 in under 40 seconds', ch: 6, lvl: 4, test: (q) => q.lvl === 4 && q.v && q.v <= 40 },
+  { text: 'Get all 3 stars on Sky Rush level 3', ch: 6, lvl: 3, test: (q) => q.lvl === 3 && q.stars === 3 },
 ]);
 const chalStars = () => Object.values(store.get('mt-best', {})).reduce((n, v) => n + (v.stars || 0), 0);
 const totalStars = () => chalStars() + daily.bonus; // daily goals count towards garage parts
+// Line icons, drawn the same on every system (no emoji).
+const svgI = (d, fill) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor" stroke="none"' : 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+const I = {
+  star: svgI('<path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.2l-5.8 3.2 1.2-6.5L2.6 9.4l6.5-.8z"/>', true),
+  play: svgI('<path d="M7 4.5v15l12.5-7.5z"/>', true),
+  retry: svgI('<path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M4.5 3.8v4.6h4.6"/>'),
+  grid: svgI('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+  lock: svgI('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/>'),
+  gear: svgI('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/>'),
+  paint: svgI('<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.2.2-2.3 1.6-2.3H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7.3 16.7 3.5 12 3.5z"/><circle cx="8" cy="11" r="1.1" fill="currentColor"/><circle cx="11.5" cy="7.6" r="1.1" fill="currentColor"/><circle cx="15.6" cy="9" r="1.1" fill="currentColor"/>'),
+  home: svgI('<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>'),
+  back: svgI('<path d="M15 5l-7 7 7 7"/>'),
+  left: svgI('<path d="M15.5 4.5 8 12l7.5 7.5"/>'), right: svgI('<path d="M8.5 4.5 16 12l-7.5 7.5"/>'),
+  ring: svgI('<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>'),
+  clock: svgI('<circle cx="12" cy="12.5" r="8"/><path d="M12 8v4.8l3 1.8M9.5 2.8h5"/>'),
+  flag: svgI('<path d="M5.5 21V4M5.5 4.5h12l-2.5 4 2.5 4h-12"/>'),
+  trophy: svgI('<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13.5V17M8.5 20.5h7M9.5 17h5v3.5h-5z"/>'),
+  car: svgI('<path d="M3.5 15.5v-3l2.2-4.5h12.6l2.2 4.5v3z"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/>'),
+  crash: svgI('<path d="M12 2.5l2 5.5 5.5-2-2.5 5 4.5 3-5.7.7.7 5.8-4.5-3.8-4.5 3.8.7-5.8-5.7-.7 4.5-3-2.5-5 5.5 2z"/>'),
+  flip: svgI('<path d="M5 14a7 7 0 1 1 12.3 4.5"/><path d="M17.5 14.5v4.3h-4.3"/>'),
+  bus: svgI('<rect x="3.5" y="5.5" width="17" height="11" rx="2"/><path d="M3.5 11h17M8 5.5V11M13 5.5V11"/><circle cx="7.5" cy="18" r="1.6"/><circle cx="16.5" cy="18" r="1.6"/>'),
+  skull: svgI('<path d="M12 3a7.5 7.5 0 0 0-4.5 13.5V20h9v-3.5A7.5 7.5 0 0 0 12 3z"/><circle cx="9.3" cy="11" r="1.5" fill="currentColor"/><circle cx="14.7" cy="11" r="1.5" fill="currentColor"/>'),
+  rocket: svgI('<path d="M12 2.8c3.5 2.5 5 6 5 10l-2.2 3.2H9.2L7 12.8c0-4 1.5-7.5 5-10z"/><circle cx="12" cy="9.5" r="1.8"/><path d="M9.5 18.5 12 21.5l2.5-3"/>'),
+  cal: svgI('<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  fire: svgI('<path d="M12 21.5c-3.9 0-6.5-2.6-6.5-6.2 0-3.9 3.3-5.6 3.9-9.8 2.3 1.4 3.5 3.3 3.6 5.6 1-.7 1.6-1.8 1.8-3.2 2.2 1.8 3.7 4.4 3.7 7.4 0 3.6-2.6 6.2-6.5 6.2z"/>'),
+  check: svgI('<path d="M4.5 12.5 9.5 17.5 19.5 6.5"/>'),
+  off: svgI('<path d="M6 6l12 12M18 6 6 18"/>'),
+};
+const CH_ICON = { race: I.flag, crush: I.crash, air: I.flip, dash: I.car, jump: I.bus, boss: I.skull, sky: I.rocket };
+const starRow = (n, of = 3) => `<span class="srow">${Array.from({ length: of }, (_, k) => `<span class="${k < n ? 'on' : ''}">${I.star}</span>`).join('')}</span>`;
+const skyGuide = coach('mt-sky', [
+  { keys: ['A', 'D'], touch: `${I.left}${I.right}`, text: 'Steer to the next ring', when: () => !player.grounded, done: () => down('ArrowLeft', 'KeyA', 'TouchL', 'ArrowRight', 'KeyD', 'TouchR') },
+  { keys: ['W', 'S'], touch: 'DIVE', text: isTouch ? 'Hold to drop lower' : 'Climb and dive', when: () => !player.grounded && gate >= 2, done: () => down('ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'TouchB') },
+  { keys: ['Space'], touch: 'NITRO', text: 'Boost', when: () => !player.grounded && gate >= 3, done: () => player.boosting },
+]);
+const coachFor = () => (CH().id === 'sky' ? skyGuide : guide);
 const guide = coach('mt', [
   { keys: ['W', '↑'], text: 'Hold for gas', done: () => player.speed > 14 },
-  { keys: ['A', 'D'], touch: '◀ ▶', text: 'Steer', done: () => down('ArrowLeft', 'KeyA', 'TouchL', 'ArrowRight', 'KeyD', 'TouchR') },
+  { keys: ['A', 'D'], touch: `${I.left}${I.right}`, text: 'Steer', done: () => down('ArrowLeft', 'KeyA', 'TouchL', 'ArrowRight', 'KeyD', 'TouchR') },
   { keys: ['Space'], touch: 'NITRO', text: 'Nitro boost', done: () => player.boosting },
   { keys: ['S'], touch: 'FLIP', text: 'Hold in the air to backflip', when: () => player.airT > 0.12, done: () => Math.abs(player.flip) > 1.5, max: 5 },
 ]);
-const CH = () => CHALS[state === 'garage' ? 0 : chIdx];
+/* ---------------- Sky Rush ladder: progress, stars, unlocks ---------------- */
+// Saved as 'mt-sky': s = stars per level, t = best time per level, skin = Volt Star colour. Level 4 is the original
+// Sky Rush route, so its result still goes into 'mt-best'.sky too (the 7-challenge stars keep working).
+const SKY = 6, NL = LEVELS.length;
+function skyData() {
+  let d = store.get('mt-sky', null);
+  if (!d) { const old = store.get('mt-best', {}).sky; d = { s: [], t: [] }; if (old?.stars) { d.s[3] = old.stars; d.t[3] = old.v ?? null; } }
+  return { s: LEVELS.map((_, i) => d.s?.[i] || 0), t: LEVELS.map((_, i) => d.t?.[i] ?? null), skin: d.skin || 0 };
+}
+const skyStars = (d = skyData()) => d.s.reduce((a, b) => a + b, 0);
+const skyOpen = (d = skyData()) => Math.min(NL, d.s.reduce((m, v, i) => (v > 0 ? i + 2 : m), 1)); // highest level you may play
+function skyNext(d = skyData()) { // next unplayed level, else the first one short of three stars
+  const open = skyOpen(d);
+  for (let n = 1; n <= open; n++) if (!d.s[n - 1]) return n;
+  for (let n = 1; n <= NL; n++) if (d.s[n - 1] < 3) return n;
+  return NL;
+}
+const skinOf = (d = skyData()) => { const k = SKINS[d.skin] && skyStars(d) >= SKINS[d.skin].need ? d.skin : 0; return SKINS[k]; };
+let skyLvl = skyNext();
+const starTimes = (L) => STAR_TIMES[L.n - 1] || [Math.round(L.rings * (L.gap || 100) / 46 + 8), Math.round(L.rings * (L.gap || 100) / 56 + 5)];
+const TIPS = {
+  steer: ['Steer through the rings with A D. Height is automatic.', 'Steer through the rings with the arrows. Height is automatic.'],
+  climb: ['High and low rings: W climbs, S dives.', 'High and low rings: hold DIVE to drop lower.'],
+  boost: ['Pink rings give a free boost. Space boosts too.', 'Pink rings give a free boost. NITRO boosts too.'],
+  assist: ['Let go of the keys: flight assist lines up each ring.'],
+  arch: ['Stay low and fly under the rock arch!'],
+  move: ['Some rings slide. Aim where they are going.'],
+  night: ['Night flight: follow the glowing rings and the arrow.'],
+};
+const skyCache = {};
+function skyChal(n) {
+  return (skyCache[n] ||= (() => {
+    const L = LEVELS[n - 1], st = starTimes(L), tip = TIPS[L.tip] || ['3 stars: beat the time and fly through every ring.'];
+    return { ...CHALS[SKY], name: `Level ${n}`, lvl: L, theme: THEMES[L.theme], hoops: L.rings, time: Math.max(90, Math.ceil(st[0] * 2)), stars: st, goal: tip[isTouch && tip[1] ? 1 : 0] };
+  })());
+}
+const CH = () => (state === 'garage' ? CHALS[0] : chIdx === SKY ? skyChal(skyLvl) : CHALS[chIdx]);
 function pop(html) { if (state === 'menu') return; const d = document.createElement('div'); d.textContent = html; $('pop').prepend(d); setTimeout(() => d.remove(), 1500); while ($('pop').children.length > 3) $('pop').lastChild.remove(); }
 
 function landed(t, air, clean) {
@@ -1209,7 +1337,11 @@ function aiInput(t, dt) {
     return driveTo(t, p.x + path.R[la][0] * t.lane, p.z + path.R[la][1] * t.lane, vWant, k < 0.05 && t.nitro > 30);
   }
   if (ch.map === 'wild') { const g = M.gates[Math.min(gate, M.gates.length - 1)]; return driveTo(t, g.x, g.z, 46, true); }
-  if (ch.map === 'sky') { const h = M.hoops[Math.min(['play', 'count'].includes(state) ? gate : demoGate, M.hoops.length - 1)].p, d = wrap(Math.atan2(-(h.x - t.pos.x), -(h.z - t.pos.z)) - headingOf(t)); return { steer: clamp(-d * 2.4, -1, 1), nitro: Math.abs(d) < 0.12 && t.nitro > 45, ai: true }; }
+  if (ch.map === 'sky') { const h = M.hoops[Math.min(['play', 'count'].includes(state) ? gate : demoGate, M.hoops.length - 1)].p, d = wrap(Math.atan2(-(h.x - t.pos.x), -(h.z - t.pos.z)) - headingOf(t));
+    if (t.isPlayer && auto === 'human') { // test stand-in for a keyboard player: on/off steering, a reaction delay, flight assist, no nitro
+      t.hT = (t.hT || 0) - dt; if (t.hT <= 0) { t.hT = 0.18; t.hS = Math.abs(d) < 0.06 ? 0 : -Math.sign(d); }
+      return { steer: t.hS || 0, nitro: false, ai: false };
+    } return { steer: clamp(-d * 2.4, -1, 1), nitro: Math.abs(d) < 0.12 && t.nitro > 45, ai: true }; }
   if (ch.map === 'jump') { const i = driveTo(t, 0, t.pos.z - 40, 120, t.pos.z < 250); i.nitro = t.pos.z < 250; return i; }
   // arenas: pick a target and line up with it
   if (ch.id === 'crush') {
@@ -1234,12 +1366,12 @@ function setup(menu) {
   if (ch.id === 'race' && state !== 'garage') RIVALS.forEach((r, i) => { const t = makeTruck(r); t.skill = [0.91, 0.945, 0.975][i]; trucks.push(t); });
   if (ch.id === 'boss') { const t = makeTruck(BOSS); t.skill = 0.965; trucks.push(t); }
   trucks.sort(() => Math.random() - 0.5);
-  player = ch.id === 'sky' && state !== 'garage' ? makeFlyer(VOLT) : makeTruck(lookFor(TRUCKS, truckIdx)); player.isPlayer = true; trucks.push(player);
+  player = ch.id === 'sky' && state !== 'garage' ? makeFlyer({ ...VOLT, ...skinOf(), name: VOLT.name }) : makeTruck(lookFor(TRUCKS, truckIdx)); player.isPlayer = true; trucks.push(player);
   if (ch.map === 'track') {
     const p = M.path;
     trucks.forEach((t, i) => { const back = 7 + Math.floor(i / 2) * 6, k = p.N - back, o = i % 2 ? 5 : -5; place(t, p.P[k].x + p.R[k][0] * o, p.P[k].z + p.R[k][1] * o, p.H[k]); t.idx = k; t.lap = -1; t.prog = -back; t.lane = t.laneTo = o; });
   } else resetPlayer(true);
-  score = combo = comboT = crushed = gate = demoGate = best = jumpWait = bestTrick = hits = 0; jumps = []; time = 0; endT = 0;
+  score = combo = comboT = crushed = gate = demoGate = best = jumpWait = bestTrick = hits = skyT = 0; jumps = []; time = 0; endT = 0;
   if (menu) orbit = 0;
   snapCam();
 }
@@ -1258,38 +1390,78 @@ function start() {
   Sound.ensure(); Portal.playStart();
   paused = false; state = 'count'; setup();
   count = 3; lastBeep = 9;
-  for (const id of ['menu', 'garage', 'result', 'pause']) $(id).hidden = true;
+  for (const id of ['menu', 'garage', 'levels', 'result', 'pause']) $(id).hidden = true;
   $('hud').hidden = $('pauseBtn').hidden = false;
   $('touch').classList.add('on'); $('pop').innerHTML = '';
-  $('goal').textContent = CH().goal;
+  const ch = CH();
+  $('goal').innerHTML = ch.lvl ? `<b>Level ${ch.lvl.n} · ${ch.lvl.name}</b><br>${ch.goal}` : ch.goal;
   Sound.engineOff(); Sound.engineOn(engineKind()); Sound.startMusic();
   $('tBrake').innerHTML = CH().id === 'sky' ? 'DIVE' : 'BRAKE<br>FLIP';
 }
 const engineKind = () => (CH().id === 'sky' ? 'jet' : 'truck');
-const starsFor = (s) => '★'.repeat(s) + (s < 3 ? `<i>${'★'.repeat(3 - s)}</i>` : '');
+const starsFor = (n) => starRow(n);
+function dailyHtml() {
+  const n = daily.streak, g = daily.goal;
+  return `<b>${I.cal} Today</b><span>${g.text}</span><i>${daily.done ? `${I.check} Done` : `+1 ${I.star}`}${n > 0 ? ` · ${I.fire} ${n}` : ''}</i>`;
+}
 function showMenu() {
-  Portal.playStop(); guide.hide();
+  Portal.playStop(); guide.hide(); skyGuide.hide();
   state = 'menu'; paused = false;
-  $('menu').hidden = false; $('garage').hidden = true; $('result').hidden = $('pause').hidden = $('hud').hidden = $('pauseBtn').hidden = true;
+  $('menu').hidden = false; $('garage').hidden = $('levels').hidden = true; $('result').hidden = $('pause').hidden = $('hud').hidden = $('pauseBtn').hidden = true;
   $('touch').classList.remove('on'); $('pop').innerHTML = '';
   Sound.engineOff();
   setup(true);
   renderMenu();
 }
+const fmtSec = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 const fmtBest = (ch, v) => (ch.id === 'jump' ? v.toFixed(1) + ' m' : ['crush', 'air'].includes(ch.id) ? v.toLocaleString('en') + ' pts' : fmtTime(v));
 function renderMenu() {
-  const b = store.get('mt-best', {});
-  $('total').textContent = `${chalStars()} / ${CHALS.length * 3}`; $('daily').innerHTML = daily.html();
-  $('chalOpts').innerHTML = CHALS.map((c, i) => `<button class="opt ${i === chIdx ? 'on' : ''}" data-i="${i}" title="${c.note}"><span class="ci">${c.icon}</span><b>${c.name}</b><span class="stars">${starsFor(b[c.id]?.stars || 0)}</span></button>`).join('');
-  const ch = CHALS[chIdx], best = b[ch.id]?.v;
-  $('goName').textContent = 'Play ' + ch.name; $('goNote').textContent = best != null ? `${ch.note} · best ${fmtBest(ch, best)}` : ch.note;
-  $('truckRow').hidden = ch.id === 'sky';
+  const b = store.get('mt-best', {}), d = skyData();
+  $('total').textContent = `${chalStars()} / ${CHALS.length * 3}`; $('daily').innerHTML = dailyHtml();
+  $('chalOpts').innerHTML = CHALS.map((c, i) => `<button class="opt ${i === chIdx ? 'on' : ''}" data-i="${i}" title="${c.note}"><span class="ci">${CH_ICON[c.id]}</span><b>${c.name}</b><span class="stars">${c.id === 'sky' ? `${starRow(1, 1)} ${skyStars(d)} / ${NL * 3}` : starsFor(b[c.id]?.stars || 0)}</span></button>`).join('');
+  const ch = CHALS[chIdx], best = b[ch.id]?.v, sky = ch.id === 'sky';
+  if (sky) { const n = skyNext(d), L = LEVELS[n - 1]; $('goName').textContent = 'Play Sky Rush'; $('goNote').textContent = `Level ${n} · ${L.name}${d.s[n - 1] ? ` · best ${fmtTime(d.t[n - 1])}` : ''}`; } else { $('goName').textContent = 'Play ' + ch.name; $('goNote').textContent = best != null ? `${ch.note} · best ${fmtBest(ch, best)}` : ch.note; }
+  $('truckRow').hidden = sky; $('toLevels').hidden = !sky; $('toGarage').hidden = sky;
   const k = (s) => s.split(' ').map((x) => `<kbd>${x}</kbd>`).join('');
-  $('keysDesk').innerHTML = ch.id === 'sky' ? `${k('A D')} steer · ${k('W')} climb · ${k('S')} dive · ${k('Space')} boost · ${k('P')} pause<br>Let go and flight assist lines you up with the next ring.`
+  $('keysDesk').innerHTML = sky ? `${k('A D')} steer · ${k('W')} climb · ${k('S')} dive · ${k('Space')} boost · ${k('P')} pause<br>Let go and flight assist lines you up with the next ring.`
     : `${k('W')} gas · ${k('S')} brake · ${k('A D')} steer · ${k('Space')} nitro · ${k('R')} reset · ${k('P')} pause<br>In the air: hold ${k('S')} to backflip, ${k('A')}/${k('D')} to roll. Let go before you land.`;
-  $('keysTouch').innerHTML = ch.id === 'sky' ? 'Steer with ◀ ▶. Flight assist finds the rings. DIVE drops you lower, NITRO boosts.' : 'Gas is automatic. In the air, hold FLIP to backflip or ◀ ▶ to roll. Let go before you land.';
-  $('truckOpts').innerHTML = TRUCKS.map((t, i) => `<button class="opt ${i === truckIdx ? 'on' : ''}" data-i="${i}"><span style="color:${hex(lookFor(TRUCKS, i).color)}">●</span> ${t.name}<small>${t.note}</small></button>`).join('');
+  $('keysTouch').innerHTML = sky ? 'Steer with the arrows. Flight assist finds the rings. DIVE drops you lower, NITRO boosts.' : 'Gas is automatic. In the air, hold FLIP to backflip or the arrows to roll. Let go before you land.';
+  $('truckOpts').innerHTML = TRUCKS.map((t, i) => `<button class="opt ${i === truckIdx ? 'on' : ''}" data-i="${i}"><span class="dot" style="background:${hex(lookFor(TRUCKS, i).color)}"></span> ${t.name}<small>${t.note}</small></button>`).join('');
 }
+// Level select: 20 tiles (stars, lock), and the Volt Star colours the stars unlock.
+function showLevels() {
+  $('menu').hidden = $('result').hidden = true; $('levels').hidden = false;
+  renderLevels();
+}
+function renderLevels(msg) {
+  const d = skyData(), open = skyOpen(d), next = skyNext(d), total = skyStars(d), skin = skinOf(d);
+  $('lvTotal').innerHTML = `${I.star} ${total} / ${NL * 3}`;
+  $('lvGrid').innerHTML = LEVELS.map((L) => {
+    const n = L.n, lk = n > open, st = d.s[n - 1];
+    return `<button title="${lk ? 'Locked' : `${L.name}${d.t[n - 1] ? ' · best ' + fmtTime(d.t[n - 1]) : ''}`}" class="lv ${L.theme}${L.showcase ? ' show' : ''}${n === next ? ' next' : ''}${lk ? ' locked' : ''}" data-n="${n}" aria-label="Level ${n}: ${L.name}${lk ? ', locked' : `, ${st} stars`}">`
+      + `<b>${lk ? I.lock : n}</b>${lk ? '<small>locked</small>' : starRow(st)}</button>`;
+  }).join('');
+  const up = SKINS.find((k) => k.need > total);
+  $('lvSkins').innerHTML = SKINS.map((k, i) => { const lk = total < k.need; return `<button class="sk${k === skin ? ' on' : ''}${lk ? ' locked' : ''}" data-k="${i}" style="--c:${hex(k.color)};--t:${hex(k.trim)}" aria-label="${k.name}${lk ? `, needs ${k.need} stars` : ''}" title="${k.name}${lk ? ` · ${k.need} ★` : ''}">${lk ? I.lock : ''}</button>`; }).join('');
+  $('lvNote').innerHTML = msg || (up ? `<b>${skin.name}</b> · next colour at ${up.need} ${I.star} (you have ${total})` : `<b>${skin.name}</b> · every colour unlocked!`);
+}
+$('levels').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-n]'), k = e.target.closest('[data-k]');
+  Sound.ensure();
+  if (t) {
+    const n = +t.dataset.n;
+    if (n > skyOpen()) { Sound.hit(0.3); t.classList.remove('nope'); void t.offsetWidth; t.classList.add('nope'); return renderLevels(`Finish level ${n - 1} to unlock level ${n}`); }
+    Sound.pick(); skyLvl = n; chIdx = SKY; store.set('mt-ch', SKY); $('levels').hidden = true; start();
+  } else if (k) {
+    const i = +k.dataset.k, d = skyData(), total = skyStars(d);
+    if (total < SKINS[i].need) { Sound.hit(0.3); return renderLevels(`Earn ${SKINS[i].need} ${I.star} in Sky Rush to unlock <b>${SKINS[i].name}</b> (you have ${total})`); }
+    Sound.pick(); saveSky({ ...d, skin: i }); renderLevels();
+    if (state === 'menu' && CH().id === 'sky') { const old = player; scene.remove(old.root); player = makeFlyer({ ...VOLT, ...skinOf(), name: VOLT.name }); player.isPlayer = true; trucks = [player]; Object.assign(player, { pos: old.pos, q: old.q, yaw: old.yaw, pitch: old.pitch, bank: old.bank, speed: old.speed, grounded: old.grounded, wingT: old.wingT, vel: old.vel, nitro: old.nitro }); }
+  }
+});
+$('lvBack').addEventListener('click', () => { Sound.ensure(); Sound.pick(); $('levels').hidden = true; showMenu(); });
+$('toLevels').addEventListener('click', () => { Sound.ensure(); Sound.pick(); showLevels(); });
+const saveSky = (d) => store.set('mt-sky', { s: d.s, t: d.t, skin: d.skin });
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
 /* ---------------- garage ---------------- */
@@ -1309,8 +1481,8 @@ function renderGarage() {
   $('gLock').hidden = true;
   $('gTrucks').innerHTML = TRUCKS.map((t, i) => `<button class="opt ${i === truckIdx ? 'on' : ''}" data-t="${i}">${t.name}</button>`).join('');
   $('gOpts').innerHTML = OPTIONS.map((o) => `<div class="lbl">${o.label}</div><div class="${o.colors ? 'sw' : 'chips'}">` + (o.colors
-    ? o.colors.map((c) => { const off = o.key === 'glow' && !c, lk = lockOf(o, c, stars); return `<button class="${look[o.key] === c ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${o.key}" data-v="${c}" style="background:${off ? '#222' : hex(c)}" aria-label="${o.label} ${off ? 'off' : hex(c)}">${off ? '✕' : lk ? '🔒' : ''}</button>`; })
-    : o.list.map(([v, n]) => { const lk = lockOf(o, v, stars); return `<button class="${look[o.key] === v ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${o.key}" data-v="${v}">${lk ? `🔒 ${n} ${lk}★` : n}</button>`; })).join('') + '</div>').join('');
+    ? o.colors.map((c) => { const off = o.key === 'glow' && !c, lk = lockOf(o, c, stars); return `<button class="${look[o.key] === c ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${o.key}" data-v="${c}" style="background:${off ? '#222' : hex(c)}" aria-label="${o.label} ${off ? 'off' : hex(c)}">${off ? I.off : lk ? I.lock : ''}</button>`; })
+    : o.list.map(([v, n]) => { const lk = lockOf(o, v, stars); return `<button class="${look[o.key] === v ? 'on' : ''}${lk ? ' lock' : ''}" data-k="${o.key}" data-v="${v}">${lk ? `${I.lock} ${n} ${lk} ★` : n}</button>`; })).join('') + '</div>').join('');
   if (document.activeElement !== $('gNum')) $('gNum').value = look.num;
 }
 function repaint() { // swap the truck model in place
@@ -1346,7 +1518,7 @@ function finish() {
   if (['crush', 'air'].includes(ch.id)) { banner("TIME'S UP!", true); Sound.beep(true); }
 }
 function showResult() {
-  state = 'done'; Portal.playStop(); guide.hide(); demoGate = Math.min(gate, M.hoops.length - 1);
+  state = 'done'; Portal.playStop(); guide.hide(); skyGuide.hide(); demoGate = Math.min(gate, M.hoops.length - 1);
   Sound.engineOff();
   $('hud').hidden = $('pauseBtn').hidden = true; $('touch').classList.remove('on');
   const ch = CH(); let stars = 0, v = null, rows = [], low = false, title;
@@ -1356,37 +1528,73 @@ function showResult() {
     stars = ch.id === 'boss' ? (pl === 1 ? 3 : est(player) - est(order[0]) < 4 ? 1 : 0) : Math.max(0, 4 - pl);
     v = player.time; low = true;
     title = pl === 1 ? (ch.id === 'boss' ? 'Giant slayer!' : 'You win!') : ch.id === 'boss' ? 'Goliath wins' : ordinal(pl) + ' place';
-    rows = order.map((t, i) => ({ place: ['🥇', '🥈', '🥉', '4'][i], name: t.name + (t.isPlayer ? ' (you)' : ''), info: (t.finished ? '' : '≈ ') + fmtTime(est(t)), me: t.isPlayer }));
+    rows = order.map((t, i) => ({ place: `<span class="medal m${i}">${i + 1}</span>`, name: t.name + (t.isPlayer ? ' (you)' : ''), info: (t.finished ? '' : '≈ ') + fmtTime(est(t)), me: t.isPlayer }));
   } else if (ch.id === 'dash') {
     low = true; const ok = gate >= M.gates.length; v = ok ? time : null;
     stars = ok ? ch.stars.filter((s) => time <= s).length : 0; title = ok ? 'Finished!' : 'Out of time';
-    rows = [{ place: '🚩', name: 'Gates', info: `${gate} / ${M.gates.length}` }, { place: '⏱', name: 'Time', info: ok ? fmtTime(time) : '—', me: true }];
+    rows = [{ place: I.flag, name: 'Gates', info: `${gate} / ${M.gates.length}` }, { place: I.clock, name: 'Time', info: ok ? fmtTime(time) : '—', me: true }];
   } else if (ch.id === 'sky') {
-    low = true; const ok = gate >= M.hoops.length; v = ok ? time : null;
-    stars = ok ? ch.stars.filter((s) => time <= s).length : 0; title = ok ? (hits === M.hoops.length ? 'Perfect flight!' : 'Landed!') : 'Out of time';
-    rows = [{ place: '💫', name: 'Rings', info: `${hits} / ${M.hoops.length}` }, { place: '⏱', name: 'Time', info: ok ? fmtTime(time) : '—', me: true }];
+    low = true; const ok = gate >= M.hoops.length, all = hits === M.hoops.length; v = ok ? time : null;
+    stars = ok ? 1 + (time <= ch.stars[0] ? 1 : 0) + (time <= ch.stars[1] && all ? 1 : 0) : 0;
+    title = !ok ? 'Out of time' : ch.lvl?.finale ? 'Road Star champion!' : stars === 3 ? 'Perfect flight!' : 'Level complete!';
+    rows = [{ place: I.ring, name: 'Rings', info: `${hits} / ${M.hoops.length}`, me: all }, { place: I.clock, name: 'Time', info: ok ? fmtTime(time) : '—', me: true }];
   } else if (ch.id === 'jump') {
     v = best; stars = ch.stars.filter((s) => best >= s).length; title = best.toFixed(1) + ' m';
     rows = jumps.map((j, i) => ({ place: i + 1, name: 'Jump ' + (i + 1), info: j.toFixed(1) + ' m', me: j === best }));
   } else {
     v = score; stars = ch.stars.filter((s) => score >= s).length; title = score.toLocaleString('en') + ' points';
-    rows = ch.id === 'crush' ? [{ place: '🚗', name: 'Smashed', info: `${crushed} / ${M.props.length}`, me: true }] : [{ place: '🤸', name: 'Best trick', info: bestTrick.toLocaleString('en'), me: true }];
+    rows = ch.id === 'crush' ? [{ place: I.crash, name: 'Smashed', info: `${crushed} / ${M.props.length}`, me: true }] : [{ place: I.flip, name: 'Best trick', info: bestTrick.toLocaleString('en'), me: true }];
   }
-  const before = totalStars(), all = store.get('mt-best', {}), old = all[ch.id];
-  const pb = v != null && v > 0 && (old?.v == null || (low ? v < old.v : v > old.v));
-  all[ch.id] = { v: pb ? v : old?.v ?? null, stars: Math.max(stars, old?.stars || 0) };
-  store.set('mt-best', all);
-  const dayDone = daily.check({ id: ch.id, stars, v }), parts = unlockedBetween(before, totalStars());
-  $('resDay').hidden = !dayDone; $('resDay').textContent = `📅 Daily goal done! +1 bonus ★ · 🔥 ${daily.streak} day streak`;
-  $('resNew').hidden = !parts.length; $('resNew').textContent = parts.length ? `🎨 New in the garage: ${parts.join(', ')}` : '';
+  const before = totalStars(), all = store.get('mt-best', {}), L = ch.lvl;
+  let old = all[ch.id], pb = false, notes = [];
+  const skyBefore = skyData();
+  if (L) { // ladder: per-level stars and times; level 4 (the original route) also keeps the old Sky Rush record
+    const d = skyData(), i = L.n - 1, oldT = d.t[i];
+    old = { v: oldT, stars: d.s[i] };
+    pb = v != null && (oldT == null || v < oldT);
+    d.s[i] = Math.max(stars, d.s[i]); if (pb) d.t[i] = v;
+    saveSky(d);
+    const o0 = skyOpen(skyBefore), o1 = skyOpen(d), t0 = skyStars(skyBefore), t1 = skyStars(d);
+    if (o1 > o0 && o1 === L.n + 1) notes.push(`${I.flag} Level ${o1} unlocked: ${LEVELS[o1 - 1].name}`);
+    for (const k of SKINS) if (k.need > t0 && k.need <= t1) notes.push(`${I.paint} New Volt Star colour: ${k.name}`);
+    if (stars && L.finale && !skyBefore.s[i]) notes.unshift(`${I.trophy} All ${NL} levels flown! Go back for every star.`);
+    if (!notes.length) { const up = SKINS.find((k) => k.need > t1); if (up) notes.push(`${I.paint} ${up.name} colour at ${up.need} ${I.star} · you have ${t1}`); }
+  }
+  if (!L || L.classic) {
+    const ob = all[ch.id];
+    const p2 = v != null && v > 0 && (ob?.v == null || (low ? v < ob.v : v > ob.v));
+    if (!L) { pb = p2; old = ob; }
+    all[ch.id] = { v: p2 ? v : ob?.v ?? null, stars: Math.max(stars, ob?.stars || 0) };
+    store.set('mt-best', all);
+  }
+  const dayDone = daily.check({ id: ch.id, stars, v, lvl: L?.n }), parts = unlockedBetween(before, totalStars());
+  $('resDay').hidden = !dayDone; $('resDay').innerHTML = `${I.cal} Daily goal done! +1 bonus ${I.star} · ${I.fire} ${daily.streak} day streak`;
+  if (parts.length) notes.push(`${I.paint} New in the garage: ${parts.join(', ')}`);
+  $('resNew').hidden = !notes.length; $('resNew').innerHTML = notes.join('<br>');
   if (stars === 3 && (old?.stars || 0) < 3) Portal.celebrate();
-  $('resStars').innerHTML = [1, 2, 3].map((s) => `<span class="${s <= stars ? '' : 'off'}">⭐</span>`).join('');
+  $('resStars').innerHTML = [1, 2, 3].map((k) => `<span class="${k <= stars ? '' : 'off'}">${I.star}</span>`).join('');
   $('resTitle').textContent = title;
-  const need = ch.stars && stars < 3 ? ch.stars[stars] : null;
-  const nextTxt = need == null ? '' : ` · next star: ${ch.id === 'jump' ? need + ' m' : ch.id === 'dash' || ch.id === 'sky' ? 'under ' + need + ' s' : need.toLocaleString('en') + ' points'}`;
-  $('resSub').innerHTML = `${ch.icon} ${ch.name}${nextTxt}${pb ? ' <span class="pb">NEW RECORD</span>' : ''}`;
+  let sub;
+  if (L) {
+    const t = ch.stars;
+    sub = `Level ${L.n} · ${L.name}<br><span class="goals"><span class="${stars >= 1 ? 'met' : ''}">${starRow(1, 1)} finish</span><span class="${stars >= 2 ? 'met' : ''}">${starRow(2, 2)} under ${fmtSec(t[0])}</span><span class="${stars >= 3 ? 'met' : ''}">${starRow(3, 3)} under ${fmtSec(t[1])}, every ring</span></span>`;
+  } else {
+    const need = ch.stars && stars < 3 ? ch.stars[stars] : null;
+    sub = `${ch.name}${need == null ? '' : ` · next star: ${ch.id === 'jump' ? need + ' m' : ch.id === 'dash' ? 'under ' + need + ' s' : need.toLocaleString('en') + ' points'}`}`;
+  }
+  $('resSub').innerHTML = `${sub}${pb ? ' <span class="pb">NEW RECORD</span>' : ''}`;
   $('resTable').innerHTML = fitRows(rows);
-  $('next').textContent = CHALS[(chIdx + 1) % CHALS.length].name + ' ▶';
+  // buttons: on a ladder level "Next level" leads; otherwise "Try again"
+  const again = $('again'), next = $('next'), menu = $('toMenu'), box = again.parentNode;
+  const canNext = L && stars > 0 && L.n < NL;
+  if (L) {
+    next.hidden = !canNext; next.innerHTML = `Next level ${I.play}`; again.innerHTML = `${I.retry} Retry`; menu.innerHTML = `${I.grid} Levels`;
+    next.className = 'btn'; again.className = canNext ? 'btn ghost' : 'btn'; menu.className = 'btn ghost';
+    canNext ? box.append(next, again, menu) : box.append(again, menu, next);
+  } else {
+    next.hidden = false; next.innerHTML = `${CHALS[(chIdx + 1) % CHALS.length].name} ${I.play}`; again.innerHTML = `${I.retry} Try again`; menu.innerHTML = 'Menu';
+    again.className = 'btn'; next.className = menu.className = 'btn ghost'; box.append(again, next, menu);
+  }
   $('result').hidden = false;
   if (ch.map !== 'track') stars ? Sound.win() : Sound.lose();
 }
@@ -1396,15 +1604,17 @@ function setPaused(p) {
   if (p) { Sound.engineOff(); Sound.stopMusic(); silence(true); } else { silence(false); Sound.engineOn(engineKind()); Sound.startMusic(); last = performance.now(); }
 }
 const pick = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; fn(+b.dataset.i); Sound.ensure(); Sound.pick(); showMenu(); });
-$('daily').addEventListener('click', () => { chIdx = daily.goal.ch; store.set('mt-ch', chIdx); Sound.ensure(); Sound.pick(); showMenu(); });
+$('daily').addEventListener('click', () => { chIdx = daily.goal.ch; store.set('mt-ch', chIdx); if (daily.goal.lvl && daily.goal.lvl <= skyOpen()) skyLvl = daily.goal.lvl; Sound.ensure(); Sound.pick(); showMenu(); });
 pick('chalOpts', (i) => { chIdx = i; store.set('mt-ch', i); });
 pick('truckOpts', (i) => { truckIdx = i; store.set('mt-truck', i); });
-for (const id of ['go', 'restart']) $(id).addEventListener('click', start);
+$('go').addEventListener('click', () => { if (chIdx === SKY) skyLvl = skyNext(); start(); });
+$('restart').addEventListener('click', start);
 // Between rounds a portal may show a short ad first.
 let waiting = false;
-async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step) { chIdx = (chIdx + step) % CHALS.length; store.set('mt-ch', chIdx); } start(); }
+async function replay(step) { if (waiting) return; waiting = true; try { await Portal.midgame(); } finally { waiting = false; } if (step && chIdx === SKY) skyLvl = Math.min(NL, skyLvl + 1); else if (step) { chIdx = (chIdx + step) % CHALS.length; store.set('mt-ch', chIdx); } start(); }
 $('again').addEventListener('click', () => replay(0));
-for (const id of ['toMenu', 'quit']) $(id).addEventListener('click', showMenu);
+$('quit').addEventListener('click', showMenu);
+$('toMenu').addEventListener('click', () => { if (CH().lvl) { Sound.ensure(); Sound.pick(); showMenu(); showLevels(); } else showMenu(); });
 $('next').addEventListener('click', () => replay(1));
 $('resume').addEventListener('click', () => setPaused(false));
 wireChrome(() => setPaused(!paused));
@@ -1421,6 +1631,8 @@ addEventListener('blur', () => { if (!paused) setPaused(true); silence(true); })
 addEventListener('focus', () => { if (!paused) silence(false); });
 // a portal that needs the game stopped (focus lost on Y8, or an ad) opens the pause screen mid-run
 Portal.on('pause', () => { if (['play', 'count'].includes(state) && !paused) setPaused(true); });
+document.querySelectorAll('[data-icon]').forEach((e) => e.insertAdjacentHTML('afterbegin', I[e.dataset.icon]));
+$('tLeft').innerHTML = I.left; $('tRight').innerHTML = I.right; $('go').querySelector('.pi').innerHTML = I.play;
 bindTouch($('tLeft'), 'TouchL'); bindTouch($('tRight'), 'TouchR'); bindTouch($('tBrake'), 'TouchB'); bindTouch($('tNitro'), 'TouchN');
 
 /* ---------------- per-frame rules ---------------- */
@@ -1487,7 +1699,14 @@ function update(dt) {
     if (hit) k.im.instanceMatrix.needsUpdate = true;
   }
   for (const c of M.cans) { c.off -= dt; c.g.visible = c.off <= 0; c.g.rotation.y += dt * 2.5; }
-  M.hoops.forEach((h, i) => { const demo = !['play', 'count', 'over'].includes(state), now = i === gate && !demo; h.g.visible = (i >= gate || demo) && !(state === 'done' && h.p.distanceTo(camera.position) < 70); /* never let a ring fill the result shot */ h.mat.color.copy(bright(now ? 0xffc21c : 0x19d3ff, now ? 1.9 : 1.4)); h.fill.color.set(now ? 0xffc21c : 0x19d3ff); h.fill.opacity = now ? 0.16 + 0.08 * Math.sin(time * 6) : 0.06; h.g.rotateZ(dt * 0.6); });
+  skyT += dt;
+  M.hoops.forEach((h, i) => {
+    if (h.move) { const m = h.move, k = Math.sin(skyT * m.w + m.ph); h.p.copy(h.p0).addScaledVector(h.side, m.ax * k).addScaledVector(h.up, m.ay * Math.cos(skyT * m.w + m.ph)); h.g.position.copy(h.p); }
+    const demo = !['play', 'count', 'over'].includes(state), now = i === gate && !demo, c = now && !h.boost ? RING_NEXT : h.col;
+    h.g.visible = (i >= gate || demo || h.pulse > 0) && !((state === 'done' || state === 'menu') && h.p.distanceTo(camera.position) < 90); // never let a ring fill the menu or result shot
+    h.mat.color.copy(bright(c, now ? 1.9 : 1.4)); h.fill.color.set(c); h.fill.opacity = now ? 0.16 + 0.08 * Math.sin(skyT * 6) : 0.06; h.spin.rotation.z += dt * (h.boost ? 2 : 0.6);
+    if (h.pulse > 0) { h.pulse -= dt; h.g.scale.setScalar((h.size / 7) * (1 + 0.28 * (1 - h.pulse / 0.35))); h.fill.opacity = h.pulse * 1.2; h.mat.color.copy(bright(c, 2.4 * h.pulse / 0.35)); if (h.pulse <= 0) h.g.scale.setScalar(h.size / 7); }
+  });
   for (const r of M.rings) {
     r.t -= dt; r.mat.color.copy(bright(r.t > 0 ? 0x444444 : 0xffb300, 1.5));
     _n.set(Math.sin(r.a), 0, Math.cos(r.a)); _f.copy(player.pos).sub(r.g.position); const a = _f.dot(_n);
@@ -1503,13 +1722,18 @@ function update(dt) {
     if (ch.id === 'sky') {
       const hp = M.hoops[gate];
       if (hp) {
-        _f.copy(player.pos).sub(hp.p); const along = _f.dot(hp.n), side = _f.addScaledVector(hp.n, -along).length();
-        if (along > -3 && player.prevS <= 0 && side < 7.6 && along <= 3) {
-          gate++; hits++; player.prevS = -1e9; player.nitro = Math.min(100, player.nitro + 25); Sound.ring();
-          if (gate >= M.hoops.length) { banner('FINISH!'); Sound.win(); finish(); } else pop(`Ring ${gate} / ${M.hoops.length}`);
-        } else if (along > 14 && player.prevS <= 14 && side < 70) {
-          gate++; time += 3; player.prevS = -1e9; pop('Missed a ring! +3 s'); Sound.hit(0.3);
-          if (gate >= M.hoops.length) { banner('FINISH!'); finish(); }
+        _f.copy(player.pos).sub(hp.p); const along = _f.dot(hp.n), side = _f.addScaledVector(hp.n, -along).length(), dist = player.pos.distanceTo(hp.p);
+        player.nearD = Math.min(player.nearD ?? 1e9, dist);
+        // through the ring from either side counts (a player who loops back is never stuck); flying well past it is a miss
+        if (Math.abs(along) <= 3.5 && side < hp.size * 1.086) {
+          gate++; hits++; player.prevS = -1e9; player.nearD = 1e9; player.nitro = Math.min(100, player.nitro + 25); Sound.ring();
+          // feedback: the ring flashes outwards, a spark burst, a small kick of the camera
+          hp.pulse = 0.35; hp.g.visible = true; sparks.burst(hp.p, hp.boost ? 0xff3fd0 : 0x7fe8ff, 36, 16, 0.6); shake = Math.max(shake, 0.14); fovKick = 5;
+          if (hp.boost) { player.kick = 1.1; player.nitro = 100; fovKick = 10; Sound.boost(); }
+          if (gate >= M.hoops.length) { banner(CH().lvl ? 'LEVEL COMPLETE!' : 'FINISH!'); Sound.win(); finish(); } else pop(hp.boost ? 'BOOST!' : `Ring ${gate} / ${M.hoops.length}`);
+        } else if ((along > 14 && player.prevS <= 14 && side < 70) || (player.nearD < 28 && dist > 60)) {
+          gate++; time += 3; player.prevS = -1e9; player.nearD = 1e9; pop('Missed a ring! +3 s'); Sound.hit(0.3);
+          if (gate >= M.hoops.length) { banner(CH().lvl ? 'LEVEL COMPLETE!' : 'FINISH!'); finish(); }
         } else player.prevS = along;
       }
     }
@@ -1573,7 +1797,8 @@ function updateCamera(dt) {
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.y += rand(-1, 1) * shake * 0.7; camera.position.x += rand(-1, 1) * shake * 0.4; shake = Math.max(0, shake - dt * 1.8); }
   camera.lookAt(camLook);
-  camera.fov = damp(camera.fov, state === 'menu' || state === 'garage' ? 55 : 60 + 13 * clamp(t.speed / 60, 0, 1) + (t.boosting ? 11 : 0), 4, dt);
+  fovKick = damp(fovKick, 0, 5, dt);
+  camera.fov = damp(camera.fov, state === 'menu' || state === 'garage' ? 55 : 60 + 13 * clamp(t.speed / 60, 0, 1) + (t.boosting || t.kick > 0 ? 11 : 0), 4, dt) + fovKick * Math.min(1, dt * 20);
   // keep the truck in the part of the screen the garage panel leaves free
   if (state === 'garage') { const w = innerWidth, h = innerHeight; tall ? camera.setViewOffset(w, h, 0, h * 0.27, w, h) : camera.setViewOffset(w, h, Math.min(420, w * 0.5) / 2, 0, w, h); } else if ((state === 'menu' || (state === 'done' && innerWidth >= 900)) && !tall) { const w = innerWidth, h = innerHeight; camera.setViewOffset(w, h, -Math.min(300, w * 0.22), 0, w, h); } else if (camera.view?.enabled) camera.clearViewOffset();
   camera.updateProjectionMatrix();
@@ -1594,7 +1819,7 @@ function updateHud(dt) {
   if (ch.map === 'track') {
     const o = [...trucks].sort((x, y) => (x.finished && y.finished ? x.time - y.time : x.finished ? -1 : y.finished ? 1 : y.prog - x.prog)), pl = o.indexOf(t) + 1;
     a = `${pl}<small>${ordinal(pl).slice(-2)}</small>`; l = `of ${trucks.length} · lap ${clamp(t.lap + 1, 1, ch.laps)} / ${ch.laps}`;
-  } else if (ch.id === 'dash') { a = `${gate}<small> / ${M.gates.length}</small>`; l = 'gates'; } else if (ch.id === 'sky') { a = `${gate}<small> / ${M.hoops.length}</small>`; l = t.grounded ? 'take off!' : 'rings'; } else if (ch.id === 'jump') {
+  } else if (ch.id === 'dash') { a = `${gate}<small> / ${M.gates.length}</small>`; l = 'gates'; } else if (ch.id === 'sky') { a = `${gate}<small> / ${M.hoops.length}</small>`; l = t.grounded ? 'take off!' : ch.lvl ? `rings · level ${ch.lvl.n}` : 'rings'; } else if (ch.id === 'jump') {
     const fly = !t.grounded && t.airT > 0.1 && t.ramp && jumpWait <= 0 ? Math.max(0, M.lip - t.pos.z) : 0; // live distance while flying
     a = (fly || best).toFixed(0) + '<small> m</small>'; l = fly ? 'flying…' : `best · try ${Math.min(3, jumps.length + (jumpWait > 0 ? 0 : 1))} of 3`;
   } else { a = score.toLocaleString('en'); l = ch.id === 'crush' ? `points${combo > 1 ? ` · combo ×${Math.min(6, combo)}` : ''}` : 'points'; }
@@ -1616,7 +1841,7 @@ function frame(now) {
   if (!paused) {
     if (dt > 0 && !hold) tick(dt);
     if (['count', 'play', 'over'].includes(state)) {
-      updateHud(dt); if (state !== 'over') guide.update(dt); Sound.setEngine(clamp(Math.abs(player.speed) / 75, 0, 1), player.boosting ? 1 : 0);
+      updateHud(dt); if (state !== 'over') coachFor().update(dt); Sound.setEngine(clamp(Math.abs(player.speed) / 75, 0, 1), player.boosting ? 1 : 0);
       if (player.boosting && !wasBoost && state === 'play') Sound.boost();
       wasBoost = player.boosting;
     }
@@ -1637,4 +1862,6 @@ window.__mt = {
   get info() { return { score, crushed, gate, hits, time, best, jumps, props: M.props.length, bestTrick }; },
   set(i, t) { chIdx = i; if (t != null) truckIdx = t; }, start, arrow, showMenu, showGarage, camera, gfx, hold(v) { hold = v; }, step(dt, cam) { tick(dt); cam?.(camera, player); gfx.render(0); }, autopilot(v) { auto = v; },
   sim(sec, step = 1 / 60) { for (let t = 0; t < sec; t += step) tick(step); updateHud(1); },
+  // Sky Rush ladder: level(n) starts level n (locked or not), sky = saved progress, levels = the level table
+  level(n) { chIdx = SKY; skyLvl = clamp(n, 1, NL); start(); }, get lvl() { return skyLvl; }, get sky() { return skyData(); }, levels: LEVELS, skyChal, showLevels,
 };
