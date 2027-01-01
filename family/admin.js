@@ -16,17 +16,15 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 // Same defaults as the iPhone app.
+// Generic starting values only. A family's real settings come from its own phone and saved config.
 const DEFAULT_LIMITS = {
-  childName: "Nati", gameLabel: "FC Mobile", sessionMinutes: 30, dailyMaxMinutes: 60, breakMinutes: 60,
+  childName: "Your child", gameLabel: "Games", sessionMinutes: 30, dailyMaxMinutes: 60, breakMinutes: 60,
   bonusMinutes: 15, maxBonusPerDay: 30, paused: false,
   gameSites: ["birrprotech.com", "birr1979.github.io", "gamepix.com", "itch.io"],
   onlyAllowedSites: false, allowedSites: ["google.com", "wikipedia.org", "khanacademy.org"],
 };
 const DEFAULT_ACTIVITIES = [
   { name: "Homework", emoji: "📚", weekdays: [2, 3, 4, 5, 6], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true },
-  { name: "Soccer practice", emoji: "⚽", weekdays: [3, 5], hour: 17, minute: 30, durationMinutes: 90, blocksGames: true },
-  { name: "Language class", emoji: "🗣️", weekdays: [7], hour: 10, minute: 0, durationMinutes: 60, blocksGames: true },
-  { name: "Church class", emoji: "⛪", weekdays: [1], hour: 10, minute: 0, durationMinutes: 120, blocksGames: true },
 ].map((a) => ({ id: crypto.randomUUID().toUpperCase(), ...a }));
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -36,13 +34,28 @@ let deviceConfig = null; // what the phone reported
 let formLoaded = false;
 
 $("signIn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => alert(e.message));
-$("signOut").onclick = () => signOut(auth);
+// Signing out reloads the page so nothing from the previous account stays on screen.
+$("signOut").onclick = () => signOut(auth).then(() => location.reload());
+
+let currentUid;
 
 onAuthStateChanged(auth, async (user) => {
+  // A different account (or a sign-out) after one was loaded: start clean.
+  if (currentUid !== undefined && currentUid !== (user ? user.uid : null)) { location.reload(); return; }
+  currentUid = user ? user.uid : null;
   show("who", !!user); show("signedOut", !user); show("noFamily", false); show("app", false);
   if (!user) return;
   $("whoName").textContent = user.email;
-  const found = await getDocs(query(collection(db, "families"), where("owner", "==", user.uid)));
+  let found;
+  try {
+    found = await getDocs(query(collection(db, "families"), where("owner", "==", user.uid)));
+  } catch (e) {
+    // The database only lets the family's admin account in.
+    show("noFamily", false);
+    document.querySelector("main").insertAdjacentHTML("afterbegin",
+      '<section class="card center"><h1>Not allowed</h1><p>This Google account can\'t use the parent admin. Sign out and use the parent account.</p></section>');
+    return;
+  }
   if (found.empty) { show("noFamily", true); return; }
   openFamily(found.docs[0].id, found.docs[0].data());
 });
@@ -108,7 +121,7 @@ function defaultRules(l) {
   return [
     `I can play ${l.gameLabel} and game websites for up to ${l.sessionMinutes} minutes at a time and ${l.dailyMaxMinutes} minutes a day.`,
     `After each game session I take a ${l.breakMinutes}-minute break and do something else.`,
-    "Homework, church class, language class and soccer practice come first. Games stay locked during them.",
+    "Homework and my activities come first. Games stay locked during them.",
     `When I finish my homework, I can ask for ${l.bonusMinutes} bonus minutes.`,
     "I will not try to get around the limits or use someone else's phone to play.",
     "If I keep these rules, I will get more freedom over time.",
@@ -158,7 +171,7 @@ function readForm() {
   });
   return {
     limits: {
-      childName: $("childName").value.trim() || "Nati", gameLabel: $("gameLabel").value.trim() || "FC Mobile",
+      childName: $("childName").value.trim() || "Your child", gameLabel: $("gameLabel").value.trim() || "Games",
       sessionMinutes: Math.max(5, num("sessionMinutes")), dailyMaxMinutes: Math.max(15, num("dailyMaxMinutes")),
       breakMinutes: num("breakMinutes"), bonusMinutes: num("bonusMinutes"), maxBonusPerDay: num("maxBonusPerDay"),
       paused: $("paused").checked, gameSites: lines("gameSites"),
