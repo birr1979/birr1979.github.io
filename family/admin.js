@@ -73,6 +73,8 @@ function openFamily(id, data) {
 }
 
 function renderStatus(s) {
+  $("signStatus").textContent = s.agreementSigned && s.agreementSignedAt
+    ? "✅ Signed " + new Date(s.agreementSignedAt).toLocaleDateString() : "Not signed yet";
   $("state").textContent = s.state;
   const pct = s.totalMinutes ? Math.min(100, (s.usedMinutes / s.totalMinutes) * 100) : 0;
   $("barFill").style.width = pct + "%";
@@ -98,6 +100,7 @@ function fillForm(cfg) {
   (cfg.activities || DEFAULT_ACTIVITIES).forEach(addActivityRow);
   const rules = cfg.rules && cfg.rules.length ? cfg.rules : defaultRules(l);
   $("rules").value = rules.join("\n");
+  $("childSigLabel").textContent = `${l.childName}'s signature`;
   $("parentPromise").value = cfg.parentPromise || "I will be fair, explain any change to these rules, and give you more freedom as you show responsibility.";
 }
 
@@ -191,3 +194,60 @@ $("lockToday").onclick = async () => {
 };
 
 $("copyCode").onclick = () => navigator.clipboard.writeText(familyId);
+
+// ---- Signing pads. Points are stored 0...1, the same format the iPhone app uses. ----
+const pads = {};
+function makePad(id) {
+  const canvas = $(id), ctx = canvas.getContext("2d");
+  const pad = { strokes: [], current: null };
+  const size = () => {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = r.width * dpr; canvas.height = r.height * dpr; draw();
+  };
+  const draw = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineWidth = 3 * (window.devicePixelRatio || 1); ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#14201a";
+    for (const st of [...pad.strokes, pad.current].filter((x) => x && x.length > 1)) {
+      ctx.beginPath(); ctx.moveTo(st[0].x * canvas.width, st[0].y * canvas.height);
+      for (const p of st.slice(1)) ctx.lineTo(p.x * canvas.width, p.y * canvas.height);
+      ctx.stroke();
+    }
+  };
+  const point = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const c = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+    return { x: c((e.clientX - r.left) / r.width), y: c((e.clientY - r.top) / r.height) };
+  };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); pad.current = [point(e)]; });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pad.current) return;
+    const p = point(e), last = pad.current[pad.current.length - 1];
+    if (Math.hypot(p.x - last.x, p.y - last.y) > 0.004) { pad.current.push(p); draw(); }
+  });
+  const end = () => { if (pad.current && pad.current.length > 1) pad.strokes.push(pad.current); pad.current = null; draw(); };
+  canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+  pad.clear = () => { pad.strokes = []; draw(); };
+  pad.isEmpty = () => pad.strokes.length === 0;
+  new ResizeObserver(size).observe(canvas);
+  pads[id] = pad;
+}
+makePad("childSig"); makePad("parentSig");
+document.querySelectorAll("[data-clear]").forEach((b) => { b.onclick = () => pads[b.dataset.clear].clear(); });
+
+$("agree").onclick = async () => {
+  if (!saved) { alert("Save your settings once first."); return; }
+  const form = readForm();
+  if (JSON.stringify(form.rules) !== JSON.stringify(saved.rules || []) || form.parentPromise !== (saved.parentPromise || "")) {
+    alert("The rules have unsaved changes. Tap Save changes first, then sign.");
+    return;
+  }
+  if (pads.childSig.isEmpty() || pads.parentSig.isEmpty()) { alert("Both of you need to sign."); return; }
+  const signedAgreement = {
+    rules: saved.rules, parentPromise: saved.parentPromise,
+    child: { strokes: pads.childSig.strokes }, parent: { strokes: pads.parentSig.strokes },
+    signedAt: Date.now(),
+  };
+  await write({ ...saved, signedAgreement }, "Signed ✅");
+  $("signMsg").textContent = "Signed ✅ The phone unlocks games the next time Nati Time is open.";
+  pads.childSig.clear(); pads.parentSig.clear();
+};
