@@ -59,7 +59,7 @@ const MAX_STARS = CAMPAIGN.length * 3;
 const campBest = () => store.get('tr-camp', {}) || {};
 const starsFor = (place, hits) => (place <= 3 ? 1 : 0) + (place === 1 ? 1 : 0) + (place <= 3 && hits <= 1 ? 1 : 0);
 const campStars = () => Object.values(campBest()).reduce((n, b) => n + (b.stars || 0), 0);
-const raceOpen = (i) => i === 0 || (campBest()[i - 1]?.place || 9) <= 3; // race N+1 opens with a podium in race N
+const raceOpen = (i) => i === 0 || (campBest()[i - 1]?.place || 9) <= 3 || (i % 4 === 0 && LEGACY.courses.includes(i / 4)); // race N+1 opens with a podium in race N
 const nextCampRace = () => { const b = campBest(); for (let i = 0; i < CAMPAIGN.length; i++) if (!b[i] || b[i].place > 3) return raceOpen(i) ? i : Math.max(0, i - 1); return CAMPAIGN.length - 1; };
 let opened = store.get('tr-open', []) || [];
 const daily = dailyGoal('tr', [ // any race counts, so every goal is open from day one
@@ -71,10 +71,25 @@ const daily = dailyGoal('tr', [ // any race counts, so every goal is open from d
   { text: 'Reach the podium with 1 crash or fewer', test: (q) => q.place <= 3 && q.hits <= 1 },
 ]);
 const allStars = () => campStars() + daily.bonus;
+// Players from before the campaign keep what they had: every course they could race (all of them on the website,
+// where nothing was locked; on portals the ones their stars or an ad had opened) opens its cup, and their ship stays.
+const LEGACY = (() => {
+  const saved = store.get('tr-legacy', null);
+  if (saved) return saved;
+  const best = store.get('tr-best', null), oc = store.get('tr-openc', []) || [], skin = store.get('tr-skin', null);
+  let L = { courses: [], skins: [] };
+  if (!store.get('tr-camp', null) && (best || oc.length || skin != null)) {
+    const old = Object.values(best || {}).reduce((n, b) => n + Math.max(0, 4 - (b.place || 9)), 0) + daily.bonus;
+    const raced = Object.keys(best || {}).map((k) => +k.split('-')[0]);
+    L = { courses: COURSES.map((c, i) => i).filter((i) => !onPortal || (COURSES[i].need || 0) <= old || oc.includes(i) || raced.includes(i)), skins: skin != null ? [+skin] : [] };
+  }
+  store.set('tr-legacy', L);
+  return L;
+})();
 // name, colour, stars needed (campaign stars + daily-goal bonus stars)
 const SKINS = [['Ice', 0x2ef2ff, 0], ['Lime', 0x5cff3d, 0], ['Mint', 0x3dffb0, 0], ['Sky', 0x3d8bff, 3], ['Gold', 0xffe13d, 6], ['Red', 0xff2b4a, 10],
   ['Coral', 0xff7a5c, 15], ['Snow', 0xf2f6ff, 20], ['Toxic', 0xb4ff1a, 28], ['Ocean', 0x1a4dff, 36], ['Ruby', 0xc0103a, 46], ['Royal', 0xc77dff, 58]];
-const skinLock = (i) => (SKINS[i][2] > allStars() && !opened.includes(i) ? SKINS[i][2] : 0);
+const skinLock = (i) => (SKINS[i][2] > allStars() && !opened.includes(i) && !LEGACY.skins.includes(i) ? SKINS[i][2] : 0);
 // Quick race: a course is open once its cup has been reached in the campaign
 const courseLock = (i) => !raceOpen(i * 4);
 let skinIdx = clamp(store.get('tr-skin', 0), 0, SKINS.length - 1);
@@ -96,13 +111,13 @@ const raw = {}, buf = {};
 // Fetch the bytes straight away; decoding needs the AudioContext, which only exists after the first tap or key.
 const fetched = Promise.all(NAMES.map((n) => fetch(new URL(`assets/sfx/${n}.mp3`, document.baseURI))
   .then((r) => (r.ok ? r.arrayBuffer() : null)).then((a) => { raw[n] = a; }).catch(() => {})));
-let decoding = null;
+let decoding = null, decoded = false;
 function decode() {
   const ctx = Sound.ctx;
   if (!ctx) return null;
   return (decoding ||= fetched.then(() => Promise.all(NAMES.map((n) => raw[n] && new Promise((res) => {
-    ctx.decodeAudioData(raw[n].slice(0), (b) => { buf[n] = b; raw[n] = null; res(); }, () => res());
-  })))));
+    ctx.decodeAudioData(raw[n].slice(0)).then((b) => { buf[n] = b; raw[n] = null; }, () => { raw[n] = null; }).then(res); // a broken file just falls back to the synth
+  })))).then(() => { decoded = true; }));
 }
 
 function voice(name, vol = 1, rate = 1, dest, loop = false, at = 0) {
@@ -158,13 +173,17 @@ const Sfx = {
   musicOn() {
     wantMusic = true;
     if (music || !Sound.ctx) return;
-    if (!buf.music) { decode()?.then(() => { if (wantMusic && !music) Sfx.musicOn(); }); return; }
+    if (!buf.music) {
+      if (!decoded) { decode()?.then(() => { if (wantMusic && !music) Sfx.musicOn(); }); return; } // still loading: try once more when done
+      Sound.startMusic(); music = { synth: true }; return; // the file is missing or broken: the shared synth loop instead
+    }
     if (!musicGain) { musicGain = Sound.ctx.createGain(); musicGain.gain.value = 3.6; musicGain.connect(Sound.musicBus); } // music bus is tuned for the quiet synth loop
     music = loopVoice('music', 1, musicGain, musicAt);
     if (music) { music.g.gain.setValueAtTime(0, Sound.ctx.currentTime); music.g.gain.setTargetAtTime(1, Sound.ctx.currentTime, 0.4); }
   },
   musicOff(fade = 0.6) {
     wantMusic = false;
+    if (music?.synth) { Sound.stopMusic(); music = null; return; }
     if (music) { const d = music.s.loopEnd - music.s.loopStart; musicAt = 0.03 + ((Sound.ctx.currentTime - music.t0 - 0.03) % d + d) % d; } // carry on from here next time
     stop(music, fade); music = null;
   },
@@ -191,6 +210,7 @@ keyLight.target.position.set(0, 0, -10);
 camera.add(keyLight, keyLight.target);
 const PAL = { danger: 0xff5a1f, spin: 0xff2f8e, boost: 0x2ef2ff, gold: 0xffc93c };
 
+const TEXC = {}; // textures shared by every course build
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -350,7 +370,7 @@ function buildCourse(def) {
   world.add(new THREE.Mesh(wGeo, wallMat));
 
   // Glass sections: a neon lattice over open space, plus a faint tint so you still read them as a tube
-  const gridTex = canvasTex(128, 128, (g, w, h) => {
+  const gridTex = TEXC.grid ||= canvasTex(128, 128, (g, w, h) => { // made once: courses rebuild often (the menu's demo race)
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h);
     g.globalAlpha = 0.25; g.fillRect(0, h / 2, w, 1); g.fillRect(w / 2, 0, 1, h);
@@ -408,7 +428,7 @@ function buildCourse(def) {
   };
   const ringGeo = new THREE.TorusGeometry(1.1, 0.13, 8, 32), coreGeo = new THREE.CircleGeometry(1, 32);
   const ringMat = new THREE.MeshBasicMaterial({ color: bright(PAL.boost, 2.2) });
-  const coreTex = canvasTex(128, 128, (g, w) => {
+  const coreTex = TEXC.core ||= canvasTex(128, 128, (g, w) => {
     const gr = g.createRadialGradient(w / 2, w / 2, w * 0.1, w / 2, w / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,255,255,.05)'); gr.addColorStop(0.75, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, w);
@@ -478,7 +498,7 @@ function buildCourse(def) {
   fin.position.copy(p);
   fin.add(glowSprite(PAL.gold, 26, 0.35));
   world.add(fin);
-  const checker = canvasTex(256, 256, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) { g.fillStyle = (x + y) % 2 ? '#0b0d16' : '#f4f1ff'; g.fillRect(x * 16, y * 16, 16, 16); } });
+  const checker = TEXC.checker ||= canvasTex(256, 256, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) { g.fillStyle = (x + y) % 2 ? '#0b0d16' : '#f4f1ff'; g.fillRect(x * 16, y * 16, 16, 16); } });
   const fd = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 1.3, R_WALL - 0.4, 64), new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
   fd.position.copy(p);
   world.add(fd);
@@ -549,6 +569,16 @@ function makeShip(look, isPlayer, kind) {
   scene.add(holder);
   return { holder, model: g, eng, flame };
 }
+// A finished race's ships: free their own materials and geometry (model meshes and the sprite quad are shared, so they stay)
+function disposeShip(sh) {
+  scene.remove(sh.holder);
+  const keep = new Set();
+  for (const m of Object.values(MODELS)) m.traverse((o) => o.geometry && keep.add(o.geometry));
+  sh.holder.traverse((o) => {
+    if (o.geometry && !o.isSprite && !keep.has(o.geometry)) o.geometry.dispose();
+    if (o.material) [].concat(o.material).forEach((m) => m.dispose());
+  });
+}
 function newShip(look, isPlayer, skill, kind) {
   return {
     ...makeShip(look, isPlayer, kind), look, name: look.name, isPlayer, skill,
@@ -567,13 +597,13 @@ const currentCourse = () => (mode === 'camp' ? CAMPAIGN[raceIdx].cup : courseIdx
 
 function setupRace() {
   if (mode === 'quick' && courseLock(courseIdx)) courseIdx = 0;
-  ships.forEach((s) => scene.remove(s.holder));
+  ships.forEach(disposeShip);
   buildCourse(currentDef());
   AI = mode === 'camp' ? CAMPAIGN[raceIdx].ai : DIFFS[diffIdx];
   ships = RIVALS.map((r, i) => newShip(r, false, AI.skill[i], SHIP_KIND[i]));
   player = newShip(playerLook(), true, 1, 'speederD');
   ships.push(player);
-  const grid = [[0, -0.55], [0, 0.55], [-14, 0.9], [-8, 0]];
+  const grid = [[0, -0.55], [0, 0.55], [-2, 1.05], [-8, 0]]; // every rival starts ahead of you: none fills the camera at the start
   const order = [0, 1, 2].sort(() => Math.random() - 0.5);
   ships.forEach((sh, i) => {
     const [s, da] = sh.isPlayer ? grid[3] : grid[order[i]];
@@ -650,6 +680,16 @@ function aiSteer(sh, dt) {
   return clamp(diff * 4, -1, 1) * (0.8 + D.acc * 0.25);
 }
 
+// 'Close call!': the player slipped through a wall with the blade edge within a hair, and did not hit it
+let closeAt = -9;
+function closeCall(sh, o) {
+  const c = sh.close;
+  if (c && c !== o) { // that wall is behind us now
+    if (sh.hitO !== c && state === 'race' && !sh.finished && raceTime - closeAt > 4) { closeAt = raceTime; $('pop')?.replaceChildren(); popText('Close call!'); Sfx.pass(); }
+    sh.close = null;
+  }
+  if (o && !sh.close && sh.inv <= 0 && sh.s > o.s - 0.9 && sh.s < o.s + o.depth + 0.6 && !blockedAt(o, sh.a, raceTime, 0.11) && blockedAt(o, sh.a, raceTime, 0.26)) sh.close = o;
+}
 function stepShip(sh, dt) {
   if (state === 'count') { placeShip(sh, dt); return; }
   let steer;
@@ -685,11 +725,12 @@ function stepShip(sh, dt) {
 
   // obstacles
   const o = nextObs(sh);
+  if (sh.isPlayer) closeCall(sh, o);
   if (o && sh.inv <= 0 && sh.s > o.s - 0.9 && sh.s < o.s + o.depth + 0.6 && blockedAt(o, sh.a, raceTime, 0.11)) {
     sh.mul = 0.38;
     sh.boost = 0;
     sh.inv = 0.9;
-    sh.hits++;
+    sh.hits++; sh.hitO = o;
     sh.w = -sh.w * 0.5 + (Math.random() < 0.5 ? -2 : 2);
     pathAt(sh.s, _p).add(radial(sh.a, _q).multiplyScalar(R_SHIP));
     parts.burst(_p, 0xff5a3c, 40, 14, 0.6);
@@ -747,7 +788,7 @@ function placeShip(sh, dt) {
 /* ---------------- flow ---------------- */
 function startRace() {
   Sfx.ready(); Sfx.resume(); Portal.playStart(); guide.hide();
-  paused = false; rings = 0; draftT = 0; lastPlace = 4; passAt = -9;
+  paused = false; rings = 0; draftT = 0; lastPlace = 4; passAt = -9; closeAt = -9;
   state = 'count';
   setupRace();
   raceTime = 0;
@@ -757,6 +798,7 @@ function startRace() {
   $('hud').hidden = false;
   $('pauseBtn').hidden = false;
   $('touch').classList.add('on');
+  $('touch').classList.toggle('teach', mode === 'camp' && raceIdx < 2 && !campBest()[1]); // first races: bold hold zones
   $('raceName').textContent = mode === 'camp' ? `Race ${raceIdx + 1} · ${CAMPAIGN[raceIdx].name}` : `Quick race · ${COURSES[courseIdx].name}`;
   $('track').querySelectorAll('b').forEach((b) => b.remove());
   ships.forEach((sh) => { const d = document.createElement('b'); d.style.color = hex(sh.look.color); if (sh.isPlayer) d.className = 'me'; $('track').appendChild(d); sh.dot = d; });

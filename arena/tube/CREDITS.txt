@@ -26,5 +26,5 @@ Sound effects (assets/sfx/, converted to mono MP3 and level-matched)
 
 Music
 - "Space City" by MintoDog, CC0 - https://opengameart.org/content/space-city
-  music.mp3 (space_city_bpm115.ogg, levelled to -18 LUFS, 64 kbps MP3; the page lists the licence as CC0
-  and says the track is loopable)
+  music.mp3 (space_city_bpm115.ogg: a 20-bar loop cut on the beat from bars 34-53, levelled to -18 LUFS,
+  56 kbps MP3; the page lists the licence as CC0 and says the track is loopable)
