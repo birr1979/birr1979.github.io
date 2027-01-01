@@ -1402,7 +1402,7 @@ function resetPlayer(start) {
   } else if (ch.map === 'jump') { place(t, 0, 385, 0); t.nitro = 100; } else if (start) place(t, 0, 128, 0); else place(t, t.pos.x, t.pos.z, headingOf(t));
 }
 function start() {
-  Sound.ensure(); Portal.playStart();
+  Sound.setHold(false); silence(false); Sound.ensure(); Portal.playStart();
   paused = false; state = 'count'; setup();
   count = 3; lastBeep = 9;
   for (const id of ['menu', 'garage', 'levels', 'result', 'pause']) $(id).hidden = true;
@@ -1421,7 +1421,7 @@ function dailyHtml() {
   return `<b>${I.cal} Today</b><span>${g.text}</span><i>${daily.done ? `${I.check} Done` : locked ? `${I.lock} Unlock level ${g.lvl} first` : `+1 ${I.star}`}${n > 0 ? ` · ${I.fire} ${n}` : ''}</i>`;
 }
 function showMenu() {
-  Portal.playStop(); guide.hide(); skyGuide.hide();
+  Sound.setHold(false); silence(false); Portal.playStop(); guide.hide(); skyGuide.hide();
   state = 'menu'; paused = false;
   $('menu').hidden = false; $('garage').hidden = $('levels').hidden = true; $('result').hidden = $('pause').hidden = $('hud').hidden = $('pauseBtn').hidden = true;
   $('touch').classList.remove('on'); $('pop').innerHTML = '';

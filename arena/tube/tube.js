@@ -787,7 +787,7 @@ function placeShip(sh, dt) {
 
 /* ---------------- flow ---------------- */
 function startRace() {
-  Sfx.ready(); Sfx.resume(); Portal.playStart(); guide.hide();
+  Sound.setHold?.(false); Sfx.ready(); Sfx.resume(); Portal.playStart(); guide.hide();
   paused = false; rings = 0; draftT = 0; lastPlace = 4; passAt = -9; closeAt = -9;
   state = 'count';
   setupRace();
@@ -808,7 +808,7 @@ function startRace() {
 const pulse = (id) => { const el = $(id); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
 const startCamp = (i) => { mode = 'camp'; raceIdx = i; store.set('tr-race', i); startRace(); };
 function showMenu() {
-  Portal.playStop(); guide.hide();
+  Sound.setHold?.(false); Portal.playStop(); guide.hide();
   state = 'menu';
   paused = false;
   $('menu').hidden = false;
@@ -957,7 +957,7 @@ function setPaused(p, auto) {
   // CrazyGames tracks focus itself and asks games not to send gameplayStop when the player just switches away
   if (!p) Portal.playStart(); else if (!(auto && window.GAME_PORTAL === 'crazygames')) Portal.playStop();
   $('pause').hidden = !p;
-  if (p) { Sfx.engineOff(); Sfx.musicOff(0.05); Sfx.suspend(); } else { Sfx.resume(); Sfx.engineOn(); Sfx.musicOn(); last = performance.now(); }
+  if (p) { Sfx.engineOff(); Sfx.musicOff(0.05); Sound.setHold?.(true); Sfx.suspend(); } else { Sound.setHold?.(false); Sfx.resume(); Sfx.engineOn(); Sfx.musicOn(); last = performance.now(); }
 }
 wireChrome(() => setPaused(!paused));
 addEventListener('keydown', (e) => {
