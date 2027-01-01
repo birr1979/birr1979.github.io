@@ -123,7 +123,7 @@ function openFamily(id, data) {
     const d = snap.data();
     const status = d.status ? JSON.parse(d.status) : null;
     deviceConfig = d.config ? JSON.parse(d.config) : null;
-    if (status) { lastStatus = status; renderStatus(status); renderOpenSites(); }
+    if (status) { lastStatus = status; renderStatus(live(status)); renderOpenSites(); }
     if (!formLoaded && deviceConfig) fillForm(deviceConfig);
   });
   if (!saved) setTimeout(() => { if (!formLoaded) fillForm({}); }, 2500);
@@ -145,6 +145,30 @@ function ago(ms) {
   if (mins < 60) return `${mins} min ago`;
   const h = Math.round(mins / 60);
   return h < 24 ? `${h} h ago` : new Date(ms).toLocaleDateString();
+}
+
+// The phone reports only while Nati Time is open, so carry its last report forward to now:
+// a running session keeps counting, then turns into a break, and a new day starts at zero.
+function live(s) {
+  const now = Date.now();
+  const at = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (new Date(s.updatedAt).toDateString() !== new Date(now).toDateString()) {
+    return { ...s, usedMinutes: 0, bonusMinutes: 0, totalMinutes: s.totalMinutes - (s.bonusMinutes || 0), state: "New day: phone hasn't checked in yet" };
+  }
+  let used = s.usedExact ?? s.usedMinutes, state = s.state;
+  const full = () => used >= s.totalMinutes - 0.5;
+  if (s.sessionEnd && s.sessionEnd > s.updatedAt) {
+    // A session was running at the last report.
+    used += Math.max(0, Math.min(now, s.sessionEnd) - s.updatedAt) / 60000;
+    const breakEnd = s.sessionEnd + (s.breakMinutes || 0) * 60000;
+    if (now < s.sessionEnd) state = `Playing until ${at(s.sessionEnd)}`;
+    else if (full()) state = "Done for today";
+    else if (now < breakEnd) state = `On break until ${at(breakEnd)}`;
+    else state = "Ready (session available)";
+  } else if (s.breakUntil && /^On break/.test(s.state) && now >= s.breakUntil) {
+    state = full() ? "Done for today" : "Ready (session available)";
+  }
+  return { ...s, usedMinutes: Math.min(s.totalMinutes, Math.round(used)), state };
 }
 
 function renderStatus(s) {
@@ -178,7 +202,7 @@ function renderStatus(s) {
   sign.lastElementChild.textContent = s.agreementSigned && s.agreementSignedAt
     ? "Signed " + new Date(s.agreementSignedAt).toLocaleDateString() : "Not signed yet";
 }
-setInterval(() => { if (lastStatus) renderStatus(lastStatus); }, 30000);
+setInterval(() => { if (lastStatus) renderStatus(live(lastStatus)); }, 15000);
 
 // ---------- Open a website for a while ----------
 let pendingGrants = []; // sent from here, not yet confirmed by the phone
