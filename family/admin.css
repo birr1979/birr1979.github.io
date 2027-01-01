@@ -230,3 +230,5 @@ img.logo { background: none; border-radius: 10px; }
 .rules-actions { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .rules-note { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--blue-soft); border: 1px solid color-mix(in srgb, var(--blue) 30%, transparent); font-size: 14px; }
 .rules-note[hidden] { display: none; }
+.suggest { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.suggest:empty { display: none; }
