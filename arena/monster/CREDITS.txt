@@ -9,8 +9,11 @@ The original licence files are kept in assets/ (LICENSE-kenney-*.txt).
 3D models (assets/models/)
 - Car Kit 3.1 by Kenney (www.kenney.nl), CC0
   https://kenney.nl/assets/car-kit
-  sedan-sports (the Volt Star body, repainted in game), sedan, taxi, suv, van,
+  sedan, taxi, suv, van,
   hatchback-sports, delivery, Textures/colormap.png
+- "Sports Car" by Quaternius (quaternius.com), CC0 1.0, via Poly Pizza
+  https://poly.pizza/m/1mkmFkAz5v  (licence shown on the page: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)
+  volt-coupe.glb - the Volt Star body (recoloured pearl white in game; wings, thrusters, neon and hover pads are added in code)
 - Nature Kit by Kenney (www.kenney.nl), CC0
   https://kenney.nl/assets/nature-kit
   cactus_tall, cactus_short, rock_largeA-C, rock_smallA-B, rock_tallA-D,

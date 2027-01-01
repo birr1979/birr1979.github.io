@@ -956,10 +956,10 @@ const voltRing = new THREE.TorusGeometry(0.31, 0.03, 6, 24).rotateY(Math.PI / 2)
 let padTex = null, voltPaint = null;
 // Volt Star built on the Kenney sports coupe: pearl paint, neon sills, twin thrusters, fold-out wings, wheels that turn into hover pads.
 function makeKitFlyer(look) {
-  const K = ART.player, root = new THREE.Group(), g = new THREE.Group(); root.add(g);
+  const K = ART.coupe?.wheels?.length === 4 ? ART.coupe : ART.player, root = new THREE.Group(), g = new THREE.Group(); root.add(g);
   const L = K.size.z, W = K.size.x, H = K.size.y;
-  voltPaint ||= repaintKit(K);
-  const paint = new THREE.MeshStandardMaterial({ map: voltPaint, roughness: 0.28, metalness: 0.3 });
+  let paint;
+  if (K.map) { voltPaint ||= repaintKit(K); paint = new THREE.MeshStandardMaterial({ map: voltPaint, roughness: 0.28, metalness: 0.3 }); } else paint = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.3, metalness: 0.25 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.5, metalness: 0.4 }), wingMat = new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.25, metalness: 0.45 });
   const glow = new THREE.MeshBasicMaterial({ color: bright(look.trim, 2.2) });
   const m = (geo, mat, parent = g) => { const o = new THREE.Mesh(geo, mat); o.castShadow = shadows; parent.add(o); return o; };
@@ -991,7 +991,7 @@ function makeKitFlyer(look) {
   };
 }
 function makeFlyer(look) {
-  if (ART.player?.wheels?.length === 4) try { return makeKitFlyer(look); } catch (e) { console.warn('Road Star: kit car failed, using built-in car', e); }
+  if (ART.coupe?.wheels?.length === 4 || ART.player?.wheels?.length === 4) try { return makeKitFlyer(look); } catch (e) { console.warn('Road Star: kit car failed, using built-in car', e); }
   const root = new THREE.Group(), g = new THREE.Group(); root.add(g);
   const paint = new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.16, metalness: 0.5 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x0c1a2c, roughness: 0.03, metalness: 0.92 }), dark = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.5, metalness: 0.4 });
@@ -1487,7 +1487,7 @@ function update(dt) {
     if (hit) k.im.instanceMatrix.needsUpdate = true;
   }
   for (const c of M.cans) { c.off -= dt; c.g.visible = c.off <= 0; c.g.rotation.y += dt * 2.5; }
-  M.hoops.forEach((h, i) => { const demo = !['play', 'count', 'over'].includes(state), now = i === gate && !demo; h.g.visible = i >= gate || demo; h.mat.color.copy(bright(now ? 0xffc21c : 0x19d3ff, now ? 1.9 : 1.4)); h.fill.color.set(now ? 0xffc21c : 0x19d3ff); h.fill.opacity = now ? 0.16 + 0.08 * Math.sin(time * 6) : 0.06; h.g.rotateZ(dt * 0.6); });
+  M.hoops.forEach((h, i) => { const demo = !['play', 'count', 'over'].includes(state), now = i === gate && !demo; h.g.visible = (i >= gate || demo) && !(state === 'done' && h.p.distanceTo(camera.position) < 70); /* never let a ring fill the result shot */ h.mat.color.copy(bright(now ? 0xffc21c : 0x19d3ff, now ? 1.9 : 1.4)); h.fill.color.set(now ? 0xffc21c : 0x19d3ff); h.fill.opacity = now ? 0.16 + 0.08 * Math.sin(time * 6) : 0.06; h.g.rotateZ(dt * 0.6); });
   for (const r of M.rings) {
     r.t -= dt; r.mat.color.copy(bright(r.t > 0 ? 0x444444 : 0xffb300, 1.5));
     _n.set(Math.sin(r.a), 0, Math.cos(r.a)); _f.copy(player.pos).sub(r.g.position); const a = _f.dot(_n);

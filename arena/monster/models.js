@@ -16,6 +16,10 @@ const RECOLOR = {
   woodBark: [0.5, 0.28, 0.14],
   red: [0.9, 0.2, 0.06],          // racing kit accents -> the game's orange
   glass: [0.06, 0.16, 0.3],
+  White: [0.66, 0.7, 0.76],       // Volt Star pearl
+  Windows: [0.02, 0.05, 0.09],
+  Headlights: [1, 0.92, 0.75],
+  TailLights: [0.9, 0.05, 0.04],
 };
 
 // name: [file, how to normalise]. fit: 'len' = length along z, 'h' = height, 'unit' = largest side 1.
@@ -26,7 +30,7 @@ const LIST = {
   van: ['van', { fit: 'len', v: 4.7, car: true }],
   hatch: ['hatchback-sports', { fit: 'len', v: 4.2, car: true }],
   bus: ['delivery', { fit: 'box', v: [2.9, 3.4, 10], car: true }],
-  player: ['sedan-sports', { fit: 'len', v: 4.9, car: true, parts: true }],
+  coupe: ['volt-coupe', { fit: 'len', v: 5.1, parts: true, front: 'Headlights', paint: 'White' }], // Quaternius sports car: the Volt Star body
   cactusTall: ['cactus_tall', { fit: 'h', v: 1 }],
   cactusShort: ['cactus_short', { fit: 'h', v: 1 }],
   rockA: ['rock_largeA', { fit: 'unit' }], rockB: ['rock_largeB', { fit: 'unit' }], rockC: ['rock_largeC', { fit: 'unit' }],
@@ -67,7 +71,7 @@ function mainSwatch(geo, tex) {
 function bake(root, opt) {
   root.updateMatrixWorld(true);
   const geos = [], parts = [];
-  let map = null, mat0 = null;
+  let map = null, mat0 = null, frontZ = null;
   root.traverse((o) => {
     if (!o.isMesh) return;
     const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
@@ -81,7 +85,8 @@ function bake(root, opt) {
     }
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     const ng = g.index ? g.toNonIndexed() : g;
-    geos.push(ng); parts.push({ name: o.name, geo: ng });
+    if (opt.front && m.name === opt.front) { ng.computeBoundingBox(); frontZ = ng.boundingBox.getCenter(_v).z; }
+    geos.push(ng); parts.push({ name: o.name || o.parent?.name || '', geo: ng });
   });
   // orient (car kit faces +z, the game faces -z) and normalise size, base on the ground
   const all = mergeGeometries(geos, false);
@@ -94,7 +99,7 @@ function bake(root, opt) {
   else if (opt.fit === 'foot') { sx = sz = 2 / Math.max(size.x, size.z); sy = 1 / size.y; }
   else if (opt.fit === 'box') { sx = opt.v[0] / size.x; sy = opt.v[1] / size.y; sz = opt.v[2] / size.z; }
   const xf = new THREE.Matrix4().makeScale(sx, sy, sz).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, -_box.min.y, -ctr.z));
-  if (opt.car) xf.premultiply(new THREE.Matrix4().makeRotationY(Math.PI));
+  if (opt.car || (frontZ != null && frontZ > ctr.z)) xf.premultiply(new THREE.Matrix4().makeRotationY(Math.PI)); // the game drives towards -z
   const done = (g) => { g.applyMatrix4(xf); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
   const material = opt.car
     ? (carMat ||= new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0.15 }))
@@ -103,13 +108,17 @@ function bake(root, opt) {
   const out = { mat: material, map, mat0 };
   if (opt.parts) { // player car: body + separate wheels that can spin and fold
     const body = [], wheels = [];
+    const raw = []; // wheel pieces (tyre, rim...) grouped by where they sit, then merged into one wheel each
+    const addWheel = (geo) => { geo.computeBoundingBox(); const c = geo.boundingBox.getCenter(new THREE.Vector3()); const w = raw.find((q) => q.c.distanceTo(c) < 0.5); w ? w.g.push(geo) : raw.push({ c, g: [geo] }); };
     for (const p of parts) {
-      if (/^wheel/.test(p.name)) {
+      if (/wheel/i.test(p.name)) {
         p.geo.applyMatrix4(xf); p.geo.computeBoundingBox();
-        const c = p.geo.boundingBox.getCenter(new THREE.Vector3());
-        wheels.push({ pos: c, geo: p.geo.translate(-c.x, -c.y, -c.z) });
+        const bb = p.geo.boundingBox;
+        if (bb.min.x < -0.2 && bb.max.x > 0.2) for (const side of [-1, 1]) addWheel(splitX(p.geo, side)); // one mesh for both rear wheels
+        else addWheel(p.geo);
       } else body.push(p.geo);
     }
+    for (const w of raw) { const geo = w.g.length > 1 ? mergeGeometries(w.g, false) : w.g[0]; geo.computeBoundingBox(); const c = geo.boundingBox.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingBox(); wheels.push({ pos: c, geo }); }
     out.geo = done(mergeGeometries(body, false)); out.wheels = wheels;
     if (map) out.paint = mainSwatch(out.geo, map);
   } else {
@@ -120,6 +129,13 @@ function bake(root, opt) {
   return out;
 }
 
+// Triangles of a non-indexed geometry on one side of x = 0.
+function splitX(geo, side) {
+  const out = new THREE.BufferGeometry(), keep = [], pos = geo.attributes.position;
+  for (let i = 0; i + 2 < pos.count; i += 3) if (Math.sign(pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) === side) keep.push(i, i + 1, i + 2);
+  for (const [k, a] of Object.entries(geo.attributes)) { const arr = new Float32Array(keep.length * a.itemSize); keep.forEach((v, j) => { for (let c = 0; c < a.itemSize; c++) arr[j * a.itemSize + c] = a.array[v * a.itemSize + c]; }); out.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize)); }
+  return out;
+}
 // Player paint: a copy of the colour atlas with the body swatch (and its shades) swapped for pearl white.
 export function repaint(entry, rgb = [236, 242, 248]) {
   const img = entry.map.image, c = document.createElement('canvas');
