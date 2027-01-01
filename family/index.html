@@ -34,7 +34,7 @@
   </header>
 
   <nav id="sections" class="sections" aria-label="Sections" hidden>
-    <a href="#today">Today</a><a href="#time">Game time</a><a href="#timed">Open a site</a><a href="#web">Websites</a><a href="#schedule">Schedule</a><a href="#rules-card">Rules</a><a href="#sign">Sign</a><a href="#link">Link</a>
+    <a href="#today">Today</a><a href="#week">Week</a><a href="#time">Game time</a><a href="#timed">Open a site</a><a href="#web">Websites</a><a href="#schedule">Schedule</a><a href="#rules-card">Rules</a><a href="#sign">Sign</a><a href="#link">Link</a>
   </nav>
 
   <main>
@@ -100,12 +100,26 @@
             </div>
           </div>
         </div>
+        <div id="requestBox" class="request" hidden>
+          <div class="request-head"><span class="request-icon">🙏</span><div><b id="requestTitle"></b><p id="requestReason" class="muted"></p></div></div>
+          <div class="request-actions">
+            <select id="requestMinutes" aria-label="Minutes to give"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option></select>
+            <button type="button" id="approveReq" class="btn primary">Approve</button>
+            <button type="button" id="declineReq" class="btn soft">Decline</button>
+          </div>
+        </div>
         <div id="warnings"></div>
         <div class="actions">
           <button id="bonus" class="btn soft">🎁 <span id="bonusLabel">Give bonus time</span></button>
           <button id="lockToday" class="btn danger-soft">🔒 Lock games for today</button>
         </div>
         <p class="muted small">Changes reach the phone when Nati Time is open. It checks every minute while open.</p>
+      </section>
+
+      <section id="week" class="panel">
+        <div class="row between"><h2><span class="h-icon">📊</span>This week</h2><span id="weekTotal" class="muted small"></span></div>
+        <div id="weekChart" class="week-chart" role="img" aria-label="Game minutes per day for the last 7 days"></div>
+        <p class="muted small">Game minutes per day. The dashed line is the daily max.</p>
       </section>
 
       <section id="timed" class="panel">
@@ -135,6 +149,12 @@
             <div class="stepper" data-for="breakMinutes" data-min="0" data-max="240" data-step="15"><span>Break</span><div><button type="button" data-d="-1" aria-label="Less">−</button><input id="breakMinutes" type="number" inputmode="numeric"><button type="button" data-d="1" aria-label="More">+</button></div><small>min after each session</small></div>
             <div class="stepper" data-for="bonusMinutes" data-min="0" data-max="60" data-step="5"><span>Homework bonus</span><div><button type="button" data-d="-1" aria-label="Less">−</button><input id="bonusMinutes" type="number" inputmode="numeric"><button type="button" data-d="1" aria-label="More">+</button></div><small>minutes</small></div>
             <div class="stepper" data-for="maxBonusPerDay" data-min="0" data-max="120" data-step="5"><span>Max bonus a day</span><div><button type="button" data-d="-1" aria-label="Less">−</button><input id="maxBonusPerDay" type="number" inputmode="numeric"><button type="button" data-d="1" aria-label="More">+</button></div><small>minutes</small></div>
+          </div>
+          <label class="switch-row"><span><b>Bedtime</b><small>Everything except calls and bedtime apps is locked overnight.</small></span><input id="bedtimeOn" type="checkbox" class="switch"></label>
+          <div id="bedtimeTimes" class="bed-times">
+            <label>From <input id="bedStart" type="time"></label>
+            <label>Until <input id="wakeAt" type="time"></label>
+            <p class="muted small">Bedtime apps (like Nati Time and Clock) are chosen on the phone: ⚙️ → Bedtime.</p>
           </div>
           <label class="switch-row"><span><b>Pause all limits</b><small>The phone works normally until you turn this off.</small></span><input id="paused" type="checkbox" class="switch"></label>
         </section>

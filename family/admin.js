@@ -21,7 +21,10 @@ const DEFAULT_LIMITS = {
   bonusMinutes: 15, maxBonusPerDay: 30, paused: false,
   gameSites: ["birrprotech.com", "birr1979.github.io", "gamepix.com", "itch.io"],
   onlyAllowedSites: true, allowedSites: ["google.com", "wikipedia.org", "khanacademy.org"],
+  bedtimeOn: true, bedStartHour: 21, bedStartMinute: 30, wakeHour: 7, wakeMinute: 0,
 };
+const hhmm = (h, m) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+const clock12 = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 const DEFAULT_ACTIVITIES = [
   { name: "Homework", emoji: "📚", weekdays: [2, 3, 4, 5, 6], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true },
 ].map((a) => ({ id: crypto.randomUUID().toUpperCase(), ...a }));
@@ -123,7 +126,7 @@ function openFamily(id, data) {
     const d = snap.data();
     const status = d.status ? JSON.parse(d.status) : null;
     deviceConfig = d.config ? JSON.parse(d.config) : null;
-    if (status) { lastStatus = status; renderStatus(live(status)); renderOpenSites(); }
+    if (status) { lastStatus = status; renderStatus(live(status)); renderOpenSites(); renderRequest(status); renderWeek(status); }
     if (!formLoaded && deviceConfig) fillForm(deviceConfig);
   });
   if (!saved) setTimeout(() => { if (!formLoaded) fillForm({}); }, 2500);
@@ -136,6 +139,7 @@ function stateColor(state) {
   if (/^Ready/.test(state)) return "blue";
   if (/^Done/.test(state)) return "red";
   if (/^Session paused/.test(state)) return "amber";
+  if (/^Bedtime/.test(state)) return "purple";
   if (/paused/i.test(state)) return "purple";
   return "teal"; // an activity such as Homework
 }
@@ -321,6 +325,8 @@ function defaultRules(l) {
     `After each game session I take a ${l.breakMinutes}-minute break and do something else.`,
     "Homework and my activities come first. Games stay locked during them.",
     `When I finish my homework, I can ask for ${l.bonusMinutes} bonus minutes.`,
+    "I can pause a game session up to 2 times. When I'm done, I take my break.",
+    `At bedtime (${clock12(l.bedStartHour, l.bedStartMinute)}) the phone goes to sleep until ${clock12(l.wakeHour, l.wakeMinute)}.`,
     "I will not try to get around the limits or use someone else's phone to play.",
     "If I keep these rules, I will get more freedom over time.",
   ];
@@ -372,6 +378,10 @@ function fillForm(cfg) {
   const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
   for (const k of ["childName", "gameLabel", "sessionMinutes", "dailyMaxMinutes", "breakMinutes", "bonusMinutes", "maxBonusPerDay"]) $(k).value = l[k];
   $("paused").checked = l.paused;
+  $("bedtimeOn").checked = l.bedtimeOn;
+  $("bedStart").value = hhmm(l.bedStartHour, l.bedStartMinute);
+  $("wakeAt").value = hhmm(l.wakeHour, l.wakeMinute);
+  show("bedtimeTimes", l.bedtimeOn);
   $("onlyAllowedSites").checked = l.onlyAllowedSites;
   chipLists.gameSites.set(l.gameSites);
   chipLists.allowedSites.set(l.allowedSites);
@@ -416,6 +426,9 @@ function readForm() {
       sessionMinutes: Math.max(5, num("sessionMinutes")), dailyMaxMinutes: Math.max(15, num("dailyMaxMinutes")),
       breakMinutes: num("breakMinutes"), bonusMinutes: num("bonusMinutes"), maxBonusPerDay: num("maxBonusPerDay"),
       paused: $("paused").checked, gameSites: chipLists.gameSites.get(),
+      bedtimeOn: $("bedtimeOn").checked,
+      bedStartHour: +($("bedStart").value || "21:30").split(":")[0], bedStartMinute: +($("bedStart").value || "21:30").split(":")[1],
+      wakeHour: +($("wakeAt").value || "07:00").split(":")[0], wakeMinute: +($("wakeAt").value || "07:00").split(":")[1],
       onlyAllowedSites: $("onlyAllowedSites").checked, allowedSites: chipLists.allowedSites.get(),
     },
     activities,
@@ -554,3 +567,70 @@ $("refreshBtn").onclick = async () => {
   formLoaded = false; // skip the unsaved-changes warning, the parent already chose
   location.reload();
 };
+
+$("bedtimeOn").addEventListener("change", () => show("bedtimeTimes", $("bedtimeOn").checked));
+
+// ---------- "Ask for more time" from the phone ----------
+let answeredIds = new Set();
+function renderRequest(s) {
+  const r = s.request;
+  const pending = r && r.state === "pending" && !answeredIds.has(r.id)
+    && new Date(r.at).toDateString() === new Date().toDateString();
+  show("requestBox", !!pending);
+  if (!pending) return;
+  const name = (saved?.limits?.childName || deviceConfig?.limits?.childName || "Your child");
+  $("requestTitle").textContent = `${name} asks for ${r.minutes} more minutes · ${new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  $("requestReason").textContent = r.reason ? `“${r.reason}”` : "";
+  $("requestMinutes").value = String(r.minutes);
+  if (![...$("requestMinutes").options].some((o) => o.value === String(r.minutes))) $("requestMinutes").add(new Option(`${r.minutes} min`, r.minutes), 0), $("requestMinutes").value = String(r.minutes);
+}
+async function answer(approved, button) {
+  const r = lastStatus?.request;
+  if (!r || !saved) { toast("Save your settings once first.", "warn"); return; }
+  busy(button, async () => {
+    const at = Date.now();
+    const minutes = approved ? parseInt($("requestMinutes").value, 10) : 0;
+    const recent = (saved.requestReplies || []).filter((x) => at - x.at < 7 * 86400000).slice(-20);
+    await write({ ...saved, requestReplies: [...recent, { id: r.id, approved, minutes, at }] });
+    answeredIds.add(r.id);
+    show("requestBox", false);
+    toast(approved ? `✅ Approved +${minutes} min. The phone gets it when Nati Time checks in.` : "Declined.");
+  });
+}
+$("approveReq").onclick = (e) => answer(true, e.currentTarget);
+$("declineReq").onclick = (e) => answer(false, e.currentTarget);
+
+// ---------- This week chart ----------
+function renderWeek(s) {
+  const days = s.history || [];
+  if (!days.length) return;
+  const max = s.dailyMax || 60;
+  const top = Math.max(max * 1.25, ...days.map((d) => d.minutes)) || 1;
+  const todayKey = days[days.length - 1].day;
+  const chart = $("weekChart");
+  chart.replaceChildren(...days.map((d) => {
+    const bar = document.createElement("div"); bar.className = "bar" + (d.day === todayKey ? " today" : "");
+    const value = document.createElement("b"); value.textContent = d.minutes ? d.minutes + "m" : "–";
+    const col = document.createElement("div"); col.className = "col";
+    const fill = document.createElement("div"); fill.className = "fill" + (d.minutes > max ? " over" : "");
+    fill.style.height = (d.minutes / top * 100) + "%";
+    fill.title = `${d.day}: ${d.minutes} min`;
+    col.append(fill);
+    const label = document.createElement("span"); label.className = "day";
+    const date = new Date(d.day + "T12:00:00");
+    label.textContent = d.day === todayKey ? "Today" : date.toLocaleDateString([], { weekday: "short" });
+    bar.append(value, col, label);
+    return bar;
+  }));
+  const line = document.createElement("div"); line.className = "maxline";
+  // Bars sit between the value row (~18px) and day label (~18px); place the line at the max.
+  requestAnimationFrame(() => {
+    const col = chart.querySelector(".col");
+    if (!col) return;
+    const colBox = col.getBoundingClientRect(), chartBox = chart.getBoundingClientRect();
+    line.style.top = (colBox.bottom - chartBox.top - colBox.height * (max / top)) + "px";
+  });
+  chart.append(line);
+  const total = days.reduce((a, d) => a + d.minutes, 0);
+  $("weekTotal").textContent = `${total} min this week · ${Math.round(total / 7)} a day on average`;
+}
