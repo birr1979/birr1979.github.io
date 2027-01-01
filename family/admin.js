@@ -17,7 +17,7 @@ const db = getFirestore(app);
 
 // Generic starting values only. A family's real settings come from its own phone and saved config.
 const DEFAULT_LIMITS = {
-  childName: "Your child", gameLabel: "Games", sessionMinutes: 30, dailyMaxMinutes: 60, breakMinutes: 60,
+  childName: "Your child", gameLabel: "Games", sessionMinutes: 60, dailyMaxMinutes: 60, breakMinutes: 60,
   bonusMinutes: 15, maxBonusPerDay: 30, paused: false,
   gameSites: ["birrprotech.com", "birr1979.github.io", "gamepix.com", "itch.io"],
   onlyAllowedSites: true, allowedSites: ["google.com", "wikipedia.org", "khanacademy.org"],
