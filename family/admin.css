@@ -226,3 +226,7 @@ img.logo { background: none; border-radius: 10px; }
 .week-chart .bar.today .day { color: var(--ink); font-weight: 800; }
 .week-chart .bar b { color: var(--ink); font-size: 13px; }
 .week-chart .maxline { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--line); pointer-events: none; }
+
+.rules-actions { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.rules-note { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--blue-soft); border: 1px solid color-mix(in srgb, var(--blue) 30%, transparent); font-size: 14px; }
+.rules-note[hidden] { display: none; }

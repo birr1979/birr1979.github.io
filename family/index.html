@@ -180,8 +180,9 @@
         </section>
 
         <section id="rules-card" class="panel">
-          <div class="row between"><h2><span class="h-icon">📜</span>Our rules</h2><button type="button" id="addRule" class="btn soft sm">+ Add rule</button></div>
+          <div class="row between"><h2><span class="h-icon">📜</span>Our rules</h2><div class="row rules-actions"><button type="button" id="matchRules" class="btn soft sm">↻ Match limits</button><button type="button" id="addRule" class="btn soft sm">+ Add rule</button></div></div>
           <p class="muted small">Changing the rules asks both of you to sign again. Games stay locked until you do.</p>
+          <div id="rulesNote" class="rules-note" hidden><span>📝 These rules don't mention <b id="rulesMissing">pausing and bedtime</b> yet.</span><button type="button" id="addMissing" class="btn primary sm">Add them</button></div>
           <ol id="rulesList" class="rules"></ol>
           <label class="field">Parent's promise <textarea id="parentPromise" rows="2"></textarea></label>
         </section>
