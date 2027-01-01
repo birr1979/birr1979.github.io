@@ -277,7 +277,7 @@ export const Sound = (() => {
   return {
     ensure, tone, noise, engineOn, setEngine, engineOff, startMusic, stopMusic,
     get muted() { return muted; }, setMuted,
-    get ctx() { return ctx; }, get bus() { return fx; },   // for games that build their own sound graphs
+    get ctx() { return ctx; }, get bus() { return fx; }, get musicBus() { return musicGain; },   // for games that build their own sound graphs
     volumes() { if (ctx) { musicGain.gain.setTargetAtTime(0.4 * settings.music, ctx.currentTime, 0.03); fx.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.03); } },
     crowd: (v = 1) => { // a crowd shouting "whoa": many voices gliding up then down, through vowel formants, plus a little breath
       if (!ctx) return;

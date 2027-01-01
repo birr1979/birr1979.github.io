@@ -1,0 +1,41 @@
+Road Star: Sky Rush - art and sound credits
+============================================
+
+Game code, design, the monster trucks, crowd and Volt Star flight parts are original to this game.
+Everything below is released under CC0 1.0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+The original licence files are kept in assets/ (LICENSE-kenney-*.txt).
+
+3D models (assets/models/)
+- Car Kit 3.1 by Kenney (www.kenney.nl), CC0
+  https://kenney.nl/assets/car-kit
+  sedan-sports (the Volt Star body, repainted in game), sedan, taxi, suv, van,
+  hatchback-sports, delivery, Textures/colormap.png
+- Nature Kit by Kenney (www.kenney.nl), CC0
+  https://kenney.nl/assets/nature-kit
+  cactus_tall, cactus_short, rock_largeA-C, rock_smallA-B, rock_tallA-D,
+  tree_palmTall, tree_palmBend (colours re-tuned in game)
+- Racing Kit by Kenney (www.kenney.nl), CC0
+  https://kenney.nl/assets/racing-kit
+  lightPostModern, tent, overheadLights, bannerTowerRed, pylon
+
+Sound effects (assets/sfx/, converted to mono MP3 and level-matched)
+- Interface Sounds by Kenney, CC0 - https://kenney.nl/assets/interface-sounds
+  click.mp3 (click_001), pickup.mp3 (confirmation_002), ring.mp3 (confirmation_004),
+  nitro.mp3 (maximize_002), count.mp3 (bong_001)
+- Impact Sounds by Kenney, CC0 - https://kenney.nl/assets/impact-sounds
+  crash.mp3 (impactMetal_heavy_001), crash2.mp3 (impactPlate_heavy_000), land.mp3 (impactSoft_heavy_000)
+- Sci-fi Sounds by Kenney, CC0 - https://kenney.nl/assets/sci-fi-sounds
+  jet.mp3 (spaceEngineLow_000, made into a seamless loop), whoosh.mp3 (thrusterFire_000),
+  boom.mp3 (explosionCrunch_000)
+- Music Jingles by Kenney, CC0 - https://kenney.nl/assets/music-jingles
+  win.mp3 (jingles_HIT11), lose.mp3 (jingles_HIT03), go.mp3 (jingles_HIT06)
+- "racing car engine sound loops" by domasx2, CC0 - https://opengameart.org/content/racing-car-engine-sound-loops
+  truck.mp3 (loop.wav, pitched down in game for the monster trucks)
+
+Music
+- "Sky Blue Street" by MintoDog, CC0 - https://opengameart.org/content/sky-blue-street
+  music.mp3 (sky_blue_street_bpm165, mono 64 kbps)
+
+Code
+- three.js r170 GLTFLoader and BufferGeometryUtils (MIT, three.js authors), in ../lib/addons/.

@@ -9,29 +9,59 @@
 <link rel="stylesheet" href="../arena.css">
 <script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
 <style>
-  :root { --cyan: #ffd23c; --pink: #ff5a1f; --panel: rgba(28, 16, 10, .82); --dim: #d9c3ad; }
+  /* Road Star look: desert sunset + sky cyan, navy glass panels, chunky game buttons. One font family (system UI) throughout. */
+  :root { --cyan: #19d3ff; --pink: #ff7a1a; --gold: #ffd23c; --panel: rgba(9, 20, 40, .8); --line: rgba(160, 210, 255, .18); --dim: #b7c7de; --ink: #f4f8ff; }
+  #load { background: radial-gradient(ellipse at 50% 40%, #1d4f86, #0a1730 70%); letter-spacing: .12em; font-style: italic; text-transform: uppercase; }
   .card { width: min(720px, 100%); }
+  .title { font-style: italic; letter-spacing: -1px; background: linear-gradient(180deg, #fff 30%, #ffe27a 62%, #ff9a2a); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .45)); }
+  .big { font-style: italic; letter-spacing: 0; text-shadow: 0 3px 0 rgba(0, 0, 0, .55), 0 0 14px rgba(0, 0, 0, .35); }
   .lbl { text-shadow: 0 1px 3px #000; color: #fff; }
-  .big { text-shadow: 0 0 18px rgba(255, 90, 31, .7), 0 3px 0 #000; }
-  .opt.on { background: rgba(255, 210, 60, .14); box-shadow: 0 0 18px rgba(255, 210, 60, .25), inset 0 0 0 1px var(--cyan); }
-  table.res tr.me td { background: rgba(255, 210, 60, .08); }
+  .banner { font-style: italic; text-shadow: 0 6px 0 rgba(0, 0, 0, .35), 0 0 34px rgba(25, 211, 255, .75); }
+  .btn { color: #2a1200; background: linear-gradient(180deg, #ffe066, #ffb21f 55%, #ff8a1a); box-shadow: 0 4px 0 #b9560c, 0 12px 26px rgba(255, 122, 26, .3); border-radius: 16px; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b9560c; }
+  .btn.ghost { background: rgba(255, 255, 255, .08); color: var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, .35); border: 1px solid var(--line); }
+  .opt { background: rgba(255, 255, 255, .06); }
+  .opt.on { background: rgba(25, 211, 255, .16); box-shadow: 0 0 18px rgba(25, 211, 255, .25), inset 0 0 0 2px var(--cyan); border-color: var(--cyan); }
+  table.res tr.me td { color: var(--gold); background: rgba(255, 210, 60, .08); }
+  .pb { background: var(--cyan); color: #04202c; }
+  .ic { background: rgba(9, 20, 40, .72); }
+  .tbtn { background: rgba(9, 20, 40, .5); } .tbtn.hot { border-color: var(--cyan); box-shadow: 0 0 18px rgba(25, 211, 255, .5); }
+  .bar { width: 190px; height: 12px; background: rgba(9, 20, 40, .6); border-color: rgba(255, 255, 255, .25); }
+  .bar i { background: linear-gradient(90deg, #19d3ff, #c9f6ff); box-shadow: 0 0 12px var(--cyan); }
+  /* HUD chips */
+  .hud .tl, .hud .br, #clockBox { padding: 8px 14px 10px; border-radius: 16px; background: linear-gradient(180deg, rgba(9, 20, 40, .78), rgba(9, 20, 40, .55)); border: 1px solid var(--line); backdrop-filter: blur(4px); }
   .hud .tl { top: calc(66px + var(--sat)); }
-  .chals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
-  .chals .opt { text-align: left; padding: 10px 12px; }
-  .chals .opt b { display: block; font-size: 15px; }
-  .skyrush { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 4px 12px; border-radius: 99px; font-size: .38em; letter-spacing: .08em; text-transform: uppercase; color: #06202a; background: linear-gradient(90deg, #19d3ff, #9cf3ff); box-shadow: 0 0 18px rgba(25, 211, 255, .55); }
-  .stars { color: #ffd23c; letter-spacing: 2px; font-size: 14px; }
-  .stars i { color: rgba(255, 255, 255, .22); font-style: normal; }
+  #clockBox { display: inline-block; padding: 4px 16px 6px; } #clockBox[hidden] { display: none; }
+  /* menu: a slim card on the left, the flying car on the right */
+  #menu { place-items: center start; padding-left: max(16px, 4vw); background: linear-gradient(90deg, rgba(5, 12, 28, .72), rgba(5, 12, 28, .25) 48%, rgba(5, 12, 28, 0) 70%); }
+  #menu .card { width: min(470px, 100%); padding: 20px 22px; }
+  .logo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; }
+  .logo .title { font-size: clamp(40px, 6vw, 60px); margin: 0; }
+  .skyrush { display: inline-block; padding: 5px 12px; border-radius: 99px; font-size: 15px; font-weight: 900; font-style: italic; letter-spacing: .08em; text-transform: uppercase; color: #04202c; background: linear-gradient(90deg, #19d3ff, #9cf3ff); box-shadow: 0 0 18px rgba(25, 211, 255, .55); }
+  #menu .sub { margin-bottom: 12px; font-size: 14px; }
+  .play { width: 100%; justify-content: flex-start; gap: 14px; padding: 12px 18px; margin: 0 0 12px; text-align: left; }
+  .play .pi { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(42, 18, 0, .16); font-size: 20px; flex: none; }
+  .play b { display: block; font-size: 22px; font-style: italic; } .play small { display: block; font-size: 13px; font-weight: 700; opacity: .8; }
+  .chals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 10px; }
+  .chals .opt { padding: 7px 4px 6px; font-size: 12px; line-height: 1.15; }
+  .chals .opt .ci { display: block; font-size: 20px; line-height: 1.2; }
+  .chals .opt b { display: block; font-size: 12px; min-height: 2.3em; display: flex; align-items: center; justify-content: center; }
+  .stars { color: #ffd23c; letter-spacing: 1px; font-size: 12px; }
+  .stars i { color: rgba(255, 255, 255, .25); font-style: normal; }
+  #truckRow[hidden] { display: none; }
+  #truckRow .row { margin: 6px 0 4px; } #truckRow .opt { font-size: 14px; padding: 8px 6px; }
+  #menu .btns { margin-top: 10px; position: static; } #menu .btns .btn { flex: 1; font-size: 14px; padding: 10px 8px; }
+  #menu .keys { margin-top: 10px; font-size: 12px; line-height: 1.6; }
   .bigstars { text-align: center; font-size: 52px; line-height: 1; letter-spacing: 6px; }
   .bigstars span { display: inline-block; animation: medal .7s backwards; }
   .bigstars span:nth-child(2) { animation-delay: .2s; } .bigstars span:nth-child(3) { animation-delay: .4s; }
   .bigstars .off { filter: grayscale(1) brightness(.45); }
-  #goal { max-width: 46vw; margin: 0 auto; font-weight: 800; font-size: 14px; text-shadow: 0 1px 4px #000; }
-  #pop { position: fixed; left: 50%; top: 27%; transform: translateX(-50%); z-index: 6; pointer-events: none; text-align: center; font-weight: 900;
-    font-size: clamp(20px, 4vw, 38px); color: #ffd23c; text-shadow: 0 3px 0 #000, 0 0 18px rgba(255, 90, 31, .8); }
+  #goal { max-width: 46vw; margin: 6px auto 0; font-weight: 800; font-size: 14px; text-shadow: 0 1px 4px #000; }
+  #pop { position: fixed; left: 50%; top: 27%; transform: translateX(-50%); z-index: 6; pointer-events: none; text-align: center; font-weight: 900; font-style: italic;
+    font-size: clamp(20px, 4vw, 38px); color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, .5), 0 0 18px rgba(25, 211, 255, .8); }
   #pop div { animation: popUp 1.5s ease-out forwards; white-space: nowrap; }
   @keyframes popUp { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
-  #garage { position: fixed; z-index: 20; right: 14px; top: calc(14px + var(--sat)); bottom: 14px; width: min(392px, 48vw); display: flex; flex-direction: column; padding: 14px 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+  #garage { position: fixed; z-index: 20; right: 14px; top: calc(64px + var(--sat)); bottom: 14px; width: min(392px, 48vw); display: flex; flex-direction: column; padding: 14px 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); }
   #garage[hidden] { display: none; }
   .gh { display: flex; align-items: center; justify-content: space-between; font-size: 24px; } .gh .btn { padding: 9px 22px; font-size: 16px; }
   #garage .scroll { overflow-y: auto; flex: 1; min-height: 0; touch-action: pan-y; padding: 2px 6px 4px 2px; }
@@ -40,15 +70,18 @@
   .sw button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); cursor: pointer; color: #fff; font-size: 14px; padding: 0; }
   .sw button.on { border-color: #fff; box-shadow: 0 0 0 3px var(--cyan); }
   .chips button { padding: 9px 13px; border-radius: 99px; border: 1px solid var(--line); background: rgba(255, 255, 255, .07); color: var(--ink); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
-  .chips button.on { background: var(--cyan); color: #1a0d05; border-color: var(--cyan); }
+  .chips button.on { background: var(--cyan); color: #04202c; border-color: var(--cyan); }
   .lock { opacity: .55; }
   #gLock { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin: 4px 0; border-radius: 12px; background: rgba(255, 210, 60, .16); font-weight: 700; font-size: 13px; } #gLock[hidden] { display: none; } #gLock .btn { font-size: 13px; padding: 8px 12px; }
   #resNew[hidden] { display: none; } #resNew { text-align: center; margin: 4px 0 8px; padding: 9px; border-radius: 12px; background: rgba(255, 210, 60, .16); color: #ffd23c; font-weight: 800; }
   .numrow { display: flex; gap: 8px; } .numrow .btn { padding: 8px 10px; font-size: 13px; flex: 1; }
-  #gNum { width: 62px; text-align: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .1); color: #fff; font: 900 22px system-ui; }
-  @media (orientation: portrait) { #garage { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 54vh; } }
-  @media (max-width: 560px) { .chals { grid-template-columns: 1fr 1fr; } #hud .tc { top: calc(60px + var(--sat)); } .hud .tl { top: calc(118px + var(--sat)); } .screen { place-items: start center; } }
-  @media (max-height: 520px) { .chals small { display: none; } .chals .opt { padding: 6px 10px; } .screen { place-items: start center; } }
+  #gNum { width: 62px; text-align: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-weight: 900; font-size: 22px; }
+  @media (min-width: 900px) and (orientation: landscape) { #result { place-items: center start; padding-left: max(16px, 4vw); background: linear-gradient(90deg, rgba(5, 12, 28, .72), rgba(5, 12, 28, .2) 50%, rgba(5, 12, 28, 0) 72%); } }
+  @media (orientation: portrait) { #garage { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 54vh; }
+    #menu { place-items: end center; padding: calc(60px + var(--sat)) 12px 12px; background: linear-gradient(0deg, rgba(5, 12, 28, .8), rgba(5, 12, 28, .2) 60%, rgba(5, 12, 28, 0)); } }
+  @media (max-width: 560px) { #hud .tc { top: calc(60px + var(--sat)); } .hud .tl { top: calc(118px + var(--sat)); } }
+  @media (max-height: 520px) { #menu .sub, #menu .keys, #daily { display: none; } #menu .card { padding: 12px 16px; } .logo .title { font-size: 34px; } .play { padding: 8px 14px; margin-bottom: 8px; } .play b { font-size: 18px; }
+    .chals .opt .ci { font-size: 16px; } .chals .opt b { min-height: 0; } #menu { place-items: start start; padding: 10px 12px 10px 66px; } }
 </style>
 </head>
 <body>
@@ -60,7 +93,7 @@
 
 <div class="hud" id="hud" hidden>
   <div class="tl"><div class="big" id="main">0</div><div class="lbl" id="mainLbl">points</div></div>
-  <div class="tc"><div class="big" id="clock" style="font-size:34px">0:00</div><div id="goal"></div></div>
+  <div class="tc"><div id="clockBox"><div class="big" id="clock" style="font-size:32px">0:00</div></div><div id="goal"></div></div>
   <div class="br">
     <div class="big" id="spd">0</div><div class="lbl">km/h</div>
     <div class="lbl" style="margin-top:8px">Nitro</div>
@@ -75,18 +108,16 @@
 
 <div class="screen" id="menu">
   <div class="card">
-    <h1 class="title">Road Star <span class="skyrush">Sky Rush</span></h1>
-    <p class="sub">Giant trucks, giant jumps and a car that flies. Seven challenges, <b id="total">0 / 21</b> ★ earned.</p>
+    <div class="logo"><h1 class="title">Road Star</h1><span class="skyrush">Sky Rush</span></div>
+    <p class="sub">Monster trucks, giant jumps and a car that flies. <b id="total">0 / 21</b> ★ earned.</p>
+    <button class="btn play" id="go"><span class="pi">▶</span><span><b id="goName">Play</b><small id="goNote"></small></span></button>
     <button class="daily" id="daily"></button>
-    <div class="lbl">Challenge</div>
+    <div class="lbl">Challenges</div>
     <div class="chals" id="chalOpts"></div>
-    <div class="lbl">Truck</div>
-    <div class="row" id="truckOpts"></div>
-    <div class="btns"><button class="btn" id="go">▶ Start</button><button class="btn ghost" id="toGarage">🎨 Customize</button><button class="btn ghost" data-settings aria-label="Settings">⚙️</button></div>
-    <div class="keys desk-only"><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> nitro · <kbd>R</kbd> reset · <kbd>P</kbd> pause<br>
-      <b>In the air:</b> hold <kbd>S</kbd> to backflip, <kbd>A</kbd>/<kbd>D</kbd> to barrel roll. Let go to level out before you land.<br>
-      <b>Sky Rush:</b> <kbd>W</kbd>/<kbd>↑</kbd> climb · <kbd>S</kbd>/<kbd>↓</kbd> dive · let go and flight assist lines you up with the next ring.</div>
-    <div class="keys touch-only">Gas is automatic. In the air, hold FLIP to backflip or ◀ ▶ to barrel roll. Let go before you land. In Sky Rush, steer with ◀ ▶: flight assist finds the rings, DIVE drops you lower.</div>
+    <div id="truckRow"><div class="lbl">Truck</div><div class="row" id="truckOpts"></div></div>
+    <div class="btns"><button class="btn ghost" id="toGarage">🎨 Garage</button><button class="btn ghost" data-settings>⚙️ Settings</button></div>
+    <div class="keys desk-only" id="keysDesk"></div>
+    <div class="keys touch-only" id="keysTouch"></div>
   </div>
 </div>
 
