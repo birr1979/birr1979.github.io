@@ -31,7 +31,7 @@
   </header>
 
   <nav id="sections" class="sections" aria-label="Sections" hidden>
-    <a href="#today">Today</a><a href="#time">Game time</a><a href="#web">Websites</a><a href="#schedule">Schedule</a><a href="#rules-card">Rules</a><a href="#sign">Sign</a><a href="#link">Link</a>
+    <a href="#today">Today</a><a href="#time">Game time</a><a href="#timed">Open a site</a><a href="#web">Websites</a><a href="#schedule">Schedule</a><a href="#rules-card">Rules</a><a href="#sign">Sign</a><a href="#link">Link</a>
   </nav>
 
   <main>
@@ -103,6 +103,20 @@
           <button id="lockToday" class="btn danger-soft">🔒 Lock games for today</button>
         </div>
         <p class="muted small">Changes reach the phone when Nati Time is open. It checks every minute while open.</p>
+      </section>
+
+      <section id="timed" class="panel">
+        <h2><span class="h-icon">⏳</span>Open a website for a while</h2>
+        <p class="muted small">The website opens on the phone now and blocks again by itself when the time is up.</p>
+        <div class="grant-row">
+          <input id="grantDomain" placeholder="e.g. facebook.com" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" aria-label="Website">
+          <select id="grantMinutes" aria-label="Minutes">
+            <option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option>
+            <option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option>
+          </select>
+          <button type="button" id="grantOpen" class="btn primary">Open now</button>
+        </div>
+        <div id="openSites" class="open-sites"></div>
       </section>
 
       <form id="form" novalidate>

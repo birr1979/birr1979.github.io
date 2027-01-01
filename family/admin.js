@@ -123,7 +123,7 @@ function openFamily(id, data) {
     const d = snap.data();
     const status = d.status ? JSON.parse(d.status) : null;
     deviceConfig = d.config ? JSON.parse(d.config) : null;
-    if (status) { lastStatus = status; renderStatus(status); }
+    if (status) { lastStatus = status; renderStatus(status); renderOpenSites(); }
     if (!formLoaded && deviceConfig) fillForm(deviceConfig);
   });
   if (!saved) setTimeout(() => { if (!formLoaded) fillForm({}); }, 2500);
@@ -179,6 +179,51 @@ function renderStatus(s) {
     ? "Signed " + new Date(s.agreementSignedAt).toLocaleDateString() : "Not signed yet";
 }
 setInterval(() => { if (lastStatus) renderStatus(lastStatus); }, 30000);
+
+// ---------- Open a website for a while ----------
+let pendingGrants = []; // sent from here, not yet confirmed by the phone
+function renderOpenSites() {
+  const now = Date.now();
+  const confirmed = (lastStatus?.openSites || []).filter((g) => g.until > now);
+  pendingGrants = pendingGrants.filter((p) => p.until > now && !confirmed.some((c) => c.domain === p.domain) && now - p.sentAt < 10 * 60000);
+  const rows = [...confirmed.map((g) => ({ ...g, pending: false })), ...pendingGrants.map((g) => ({ ...g, pending: true }))];
+  $("openSites").replaceChildren(...rows.map((g) => {
+    const row = document.createElement("div"); row.className = "open-site" + (g.pending ? " pending" : "");
+    const name = document.createElement("b"); name.textContent = "🌐 " + g.domain;
+    const left = document.createElement("span"); left.className = "left";
+    const s = Math.max(0, Math.round((g.until - now) / 1000));
+    left.textContent = g.pending ? "waiting for the phone…" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} left`;
+    const end = document.createElement("button"); end.type = "button"; end.className = "btn soft sm"; end.textContent = "End";
+    end.onclick = () => sendGrant(g.domain, 0, end);
+    row.append(name, left, end); return row;
+  }));
+}
+setInterval(renderOpenSites, 1000);
+
+async function sendGrant(domain, minutes, button) {
+  if (!saved) { toast("Save your settings once first.", "warn"); return; }
+  busy(button, async () => {
+    const at = Date.now();
+    const recent = (saved.siteGrants || []).filter((g) => at - g.at < 24 * 3600000).slice(-20);
+    await write({ ...saved, siteGrants: [...recent, { domain, minutes, at }] });
+    if (minutes > 0) {
+      pendingGrants.push({ domain, until: at + minutes * 60000, sentAt: at });
+      toast(`🌐 ${domain} opens for ${minutes} min the next time Nati Time checks in.`);
+    } else {
+      pendingGrants = pendingGrants.filter((p) => p.domain !== domain);
+      toast(`${domain} will be blocked again.`);
+    }
+    renderOpenSites();
+  });
+}
+
+$("grantOpen").onclick = (e) => {
+  const domain = cleanDomain($("grantDomain").value);
+  if (!domain) { toast("Type a website, like facebook.com.", "warn"); return; }
+  sendGrant(domain, parseInt($("grantMinutes").value, 10), e.currentTarget);
+  $("grantDomain").value = "";
+};
+$("grantDomain").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("grantOpen").click(); } });
 
 // ---------- Steppers ----------
 document.querySelectorAll(".stepper").forEach((st) => {
