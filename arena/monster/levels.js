@@ -6,10 +6,10 @@
 // scale (ring size), arches (rings under a rock arch), chains (runs of boost rings), moves (sliding rings), amp (slide, m)
 export const LEVELS = [
   { name: 'First Flight', theme: 'day', seed: 3, rings: 15, gap: 118, rmin: 170, hy: [16, 22], slope: 0.1, scale: 1.45, tip: 'steer' },
-  { name: 'Up and Over', theme: 'day', seed: 7, rings: 16, gap: 112, rmin: 160, hy: [14, 44], slope: 0.2, scale: 1.35, tip: 'climb' },
-  { name: 'Boost Line', theme: 'day', seed: 12, rings: 17, gap: 112, rmin: 150, hy: [16, 34], slope: 0.18, scale: 1.3, chains: [4], tip: 'boost' },
-  { name: 'Spire Run', theme: 'day', classic: true, rings: 20, scale: 1, tip: 'assist' },
-  { name: 'Canyon Grand Tour', theme: 'dusk', seed: 21, rings: 26, gap: 104, rmin: 150, hy: [14, 50], slope: 0.24, scale: 1.15, arches: 1, chains: [4], showcase: true, tip: 'arch' },
+  { name: 'Up and Over', theme: 'day', seed: 7, rings: 16, gap: 112, rmin: 160, hy: [14, 44], slope: 0.2, scale: 1.35, arches: 1, tip: 'climb' },
+  { name: 'Boost Line', theme: 'dusk', seed: 12, rings: 17, gap: 112, rmin: 150, hy: [16, 34], slope: 0.18, scale: 1.3, chains: [4], tip: 'boost' },
+  { name: 'Spire Run', theme: 'day', classic: true, cut: 10, rings: 14, scale: 1, tip: 'spires' },
+  { name: 'Grand Tour', theme: 'dusk', seed: 21, rings: 26, gap: 104, rmin: 150, hy: [14, 50], slope: 0.24, scale: 1.15, arches: 1, chains: [4], showcase: true, tip: 'arch' },
   { name: 'Under the Arch', theme: 'day', seed: 33, rings: 18, gap: 100, rmin: 140, hy: [14, 40], slope: 0.24, scale: 1.12, arches: 3 },
   { name: 'Twist Canyon', theme: 'day', seed: 41, rings: 20, gap: 96, rmin: 115, hy: [16, 56], slope: 0.28, scale: 1.06 },
   { name: 'Sunset Slalom', theme: 'dusk', seed: 57, rings: 20, gap: 98, rmin: 110, hy: [14, 44], slope: 0.26, scale: 1.05, moves: 4, amp: 6, tip: 'move' },
@@ -31,7 +31,7 @@ LEVELS.forEach((L, i) => { L.n = i + 1; });
 // Autopilot time (s) on each route, measured at 30, 60 and 144 fps (within 1.2% of each other): the par for the stars.
 // 1 star: finish the level. 2 stars: within 25% (+3 s) of par. 3 stars: within 10% (+1.5 s) of par and every ring
 // (the first three levels get 15% + 2 s).
-const PAR = [30.5, 30.9, 31.1, 31.4, 43.7, 31.0, 32.8, 34.4, 34.3, 44.7, 36.4, 37.2, 36.0, 39.7, 48.9, 39.7, 42.4, 41.0, 43.1, 52.3];
+const PAR = [30.5, 30.9, 31.1, 21.2, 43.7, 31.0, 32.8, 34.4, 34.3, 44.7, 36.4, 37.2, 36.0, 39.7, 48.9, 39.7, 42.4, 41.0, 43.1, 52.3];
 export const STAR_TIMES = PAR.map((p, i) => [Math.round(p * 1.25 + 3), Math.round(i < 3 ? p * 1.15 + 2 : p * 1.1 + 1.5)]);
 
 export function rng(seed) { // mulberry32: small, fast, same numbers on every browser

@@ -38,7 +38,7 @@ Sound effects (assets/sfx/, converted to mono MP3 and level-matched)
 
 Music
 - "Sky Blue Street" by MintoDog, CC0 - https://opengameart.org/content/sky-blue-street
-  music.mp3 (sky_blue_street_bpm165, mono 64 kbps)
+  music.mp3 (sky_blue_street_bpm165, trimmed to a 28-bar loop, mono 48 kbps)
 
 Code
 - three.js r170 GLTFLoader and BufferGeometryUtils (MIT, three.js authors), in ../lib/addons/.

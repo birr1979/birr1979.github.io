@@ -109,7 +109,7 @@
   .lvhead .btn { padding: 8px 14px 8px 10px; font-size: 14px; }
   .lvtotal { font-weight: 900; font-size: 18px; color: var(--gold); white-space: nowrap; } .lvtotal .i { vertical-align: -0.15em; }
   .lvgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-  .lv { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; border-radius: 14px; cursor: pointer; font: inherit; color: var(--ink);
+  .lv { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 70px; min-width: 0; padding: 0 4px; border-radius: 14px; cursor: pointer; font: inherit; color: var(--ink);
     border: 1px solid var(--line); background: linear-gradient(180deg, rgba(79, 165, 235, .32), rgba(25, 70, 130, .28)); box-shadow: 0 3px 0 rgba(0, 0, 0, .35); transition: transform .12s; }
   .lv:hover { transform: translateY(-2px); }
   .lv b { font-size: 22px; font-weight: 900; font-style: italic; line-height: 1; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
@@ -120,8 +120,10 @@
   .lv.show { border-color: rgba(255, 210, 60, .75); box-shadow: 0 3px 0 rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 210, 60, .45); }
   .lv.next { border-color: var(--cyan); box-shadow: 0 0 0 2px var(--cyan), 0 0 18px rgba(25, 211, 255, .5); animation: nextGlow 1.6s ease-in-out infinite; }
   @keyframes nextGlow { 50% { box-shadow: 0 0 0 2px var(--cyan), 0 0 6px rgba(25, 211, 255, .2); } }
-  .lv.locked { background: rgba(255, 255, 255, .04); color: rgba(255, 255, 255, .45); box-shadow: none; }
-  .lv.locked b .i { width: 20px; height: 20px; }
+  .lv .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; color: rgba(244, 248, 255, .82); }
+  .lv.locked { box-shadow: none; } .lv.locked b, .lv.locked .nm { opacity: .6; } .lv.locked::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(5, 12, 28, .38); pointer-events: none; }
+  .lv .lk { display: inline-block; margin-left: 5px; vertical-align: 2px; } .lv .lk .i { width: 13px; height: 13px; }
+  .tot { margin: -6px 0 12px; font-size: 14px; font-weight: 800; color: var(--ink); } @media (max-height: 520px) { .tot { margin: 0 0 8px; font-size: 13px; } } .tot .i { color: var(--gold); }
   .lv.nope { animation: nope .35s; } @keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
   .lvfoot { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
   .sks { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -148,9 +150,15 @@
     body #coach { top: auto; bottom: 14px; font-size: 14px; padding: 6px 14px 6px 8px; } body #coach kbd { font-size: 14px; min-width: 30px; padding: 3px 8px; } body #coach b { font-size: 14px; padding: 4px 10px; }
     #goal { font-size: 13px; }
   }
-  @media (max-height: 520px) { .lvcard { padding: 10px 14px; } .lvhead { margin-bottom: 8px; } .lvhead .title { font-size: 28px; } .lv { height: 50px; } .lvgrid { gap: 6px; }
+  @media (max-height: 520px) { .lvcard { padding: 10px 14px; } .lvhead { margin-bottom: 8px; } .lvhead .title { font-size: 28px; } .lv { height: 56px; } .lv b { font-size: 18px; } .lvgrid { gap: 6px; }
     .lvfoot { margin-top: 8px; } .sk { width: 28px; height: 28px; } .lvnote { margin-top: 6px; }
     #levels { padding-top: 8px; padding-bottom: 8px; } .bigstars span .i { width: 40px; height: 40px; } }
+  /* narrow phones: four tiles a row so each level name fits on two short lines */
+  @media (max-width: 480px) { .lvgrid { grid-template-columns: repeat(4, 1fr); } .lv { height: 74px; }
+    .lv .nm { white-space: normal; text-overflow: clip; line-height: 1.1; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
+  /* level tip and pop-ups on phones: clear of the rings panel (top left) and of each other */
+  @media (orientation: portrait) { #goal { margin-top: 96px; max-width: 86vw; } #pop { top: 40%; } }
+  @media (max-height: 520px) and (orientation: landscape) { #goal { max-width: 52vw; } #pop { top: 34%; } }
 </style>
 </head>
 <body>
@@ -178,7 +186,7 @@
 <div class="screen" id="menu">
   <div class="card">
     <div class="logo"><h1 class="title">Road Star</h1><span class="skyrush">Sky Rush</span></div>
-    <p class="sub">Monster trucks, giant jumps and a car that flies. <b id="total">0 / 21</b> ★ earned.</p>
+    <p class="sub">Monster trucks, giant jumps and a car that flies.</p><p class="tot" id="total"></p>
     <button class="btn play" id="go"><span class="pi"></span><span><b id="goName">Play</b><small id="goNote"></small></span></button>
     <button class="daily" id="daily"></button>
     <div class="lbl">Challenges</div>

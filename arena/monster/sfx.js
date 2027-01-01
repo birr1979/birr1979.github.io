@@ -3,7 +3,8 @@
 // pause/blur silence all keep working. Any sample that fails to load falls back to the old synth voice.
 import { Sound } from '../shared.js';
 
-const FILES = ['click', 'pickup', 'nitro', 'ring', 'count', 'go', 'crash', 'crash2', 'land', 'boom', 'whoosh', 'win', 'lose', 'jet', 'truck', 'music'];
+const FILES = ['click', 'pickup', 'nitro', 'ring', 'count', 'go', 'crash', 'crash2', 'land', 'boom', 'whoosh', 'win', 'lose', 'jet', 'truck'];
+const MUSIC_LOOP = 28 * 4 * 60 / 165; // music.mp3 is a 28-bar loop at 165 bpm plus one second of run-out, looped on exact times
 const base = new URL('assets/sfx/', document.baseURI).href;
 const bufs = {}, raw = {};
 const synth = { ...Sound }; // the original voices, kept as fallbacks
@@ -11,16 +12,27 @@ const synth = { ...Sound }; // the original voices, kept as fallbacks
 function decode(ac, data) {
   return new Promise((res) => { try { const p = ac.decodeAudioData(data, res, () => res(null)); if (p?.catch) p.catch(() => res(null)); } catch { res(null); } });
 }
-export async function loadSfx() {
-  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const off = OAC ? new OAC(1, 2, 44100) : null;
-  await Promise.all(FILES.map(async (f) => {
-    try {
-      const r = await fetch(base + f + '.mp3'); if (!r.ok) return;
-      raw[f] = await r.arrayBuffer();
-      if (off) { const b = await decode(off, raw[f].slice(0)); if (b) bufs[f] = b; }
-    } catch { /* keep the synth voice */ }
-  }));
+const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+let off = null;
+async function load(f) {
+  try {
+    off ||= OAC ? new OAC(1, 2, 44100) : null;
+    const r = await fetch(base + f + '.mp3'); if (!r.ok) return;
+    raw[f] = await r.arrayBuffer();
+    if (off) { const b = await decode(off, raw[f].slice(0)); if (b) bufs[f] = b; }
+  } catch { /* keep the synth voice */ }
+}
+// Sound effects before the menu (never waiting more than timeoutMs: a slow line gets synth voices for what is late).
+export function loadSfx(timeoutMs = 6000) {
+  return Promise.race([Promise.all(FILES.map(load)), new Promise((res) => setTimeout(res, timeoutMs))]);
+}
+// The music comes after the menu is up; it starts by itself if a round is already asking for it.
+let musicState = 'idle'; // idle -> loading -> ready | failed
+export async function loadMusic() {
+  if (musicState !== 'idle') return; musicState = 'loading';
+  await load('music');
+  musicState = bufs.music || raw.music ? 'ready' : 'failed';
+  if (music?.waiting) { music = null; startMusic(); }
 }
 // Buffers that could not be decoded up front get decoded by the live context on first use.
 function buf(name) {
@@ -40,9 +52,13 @@ const vary = () => 0.94 + Math.random() * 0.12;
 
 /* engine: one looping recording per vehicle, pitched and filtered with speed */
 let engine = null;
+let engineWant = null;
+Sound.whenReady(() => { if (engineWant) engineOn(engineWant); if (music?.waiting === 'ctx') { music = null; startMusic(); } });
 function engineOn(kind = 'truck') {
   const ctx = Sound.ctx;
-  if (!ctx || engine) return;
+  if (!ctx) { engineWant = kind; return; } // before the first tap: starts when the sound is ready
+  engineWant = null;
+  if (engine) return;
   const b = buf(kind === 'jet' ? 'jet' : 'truck');
   if (!b) return synth.engineOn(kind), (engine = { synth: true });
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -66,6 +82,7 @@ function setEngine(x, boost = 0) {
   }
 }
 function engineOff() {
+  engineWant = null;
   if (!engine) return;
   const e = engine; engine = null;
   if (e.synth) return synth.engineOff();
@@ -77,20 +94,26 @@ function engineOff() {
 let music = null, musicAt = 0;
 const MUSIC_GAIN = 2.1; // the shared music bus is set for the quieter synth loop
 function startMusic() {
+  if (music) return;
   const ctx = Sound.ensure();
-  if (!ctx || music) return;
+  if (!ctx) { music = { waiting: 'ctx' }; return; }
   const b = buf('music');
-  if (!b) return synth.startMusic(), (music = { synth: true });
+  if (!b) {
+    if (musicState === 'failed') return synth.startMusic(), (music = { synth: true });
+    music = { waiting: 'file' }; return; // still loading: starts when it arrives
+  }
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = b; s.loop = true; g.gain.value = 0;
+  if (b.duration > MUSIC_LOOP) { s.loopStart = 0; s.loopEnd = MUSIC_LOOP; }
   g.gain.setTargetAtTime(MUSIC_GAIN, ctx.currentTime, 0.4);
   s.connect(g).connect(Sound.musicBus || Sound.bus);
-  const off = musicAt % b.duration; s.start(0, off);
+  const off = musicAt % (b.duration > MUSIC_LOOP ? MUSIC_LOOP : b.duration); s.start(0, off);
   music = { s, g, t0: ctx.currentTime - off };
 }
 function stopMusic() {
   if (!music) return;
   const m = music; music = null;
+  if (m.waiting) return;
   if (m.synth) return synth.stopMusic();
   const ctx = Sound.ctx; musicAt = ctx.currentTime - m.t0;
   m.g.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
@@ -100,7 +123,7 @@ function stopMusic() {
 // Pause and blur: stop everything and suspend the audio context, so not even a tail keeps playing.
 export function silence(on) {
   const ctx = Sound.ctx; if (!ctx) return;
-  if (on) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } else if (ctx.state !== 'running' && navigator.userActivation?.hasBeenActive !== false) ctx.resume().catch(() => {});
+  if (on) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } else if (!Sound.hold && ctx.state !== 'running' && navigator.userActivation?.hasBeenActive !== false) ctx.resume().catch(() => {});
 }
 
 Object.assign(Sound, {

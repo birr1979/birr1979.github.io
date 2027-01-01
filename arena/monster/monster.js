@@ -7,7 +7,7 @@ import {
 import { OPTIONS, lookFor, setCustom, resetCustom, randomCustom, artUV, artTexture, numberTexture, lockOf, openPart, unlockedBetween } from './custom.js';
 import { updateCrowd, setNight, addPeople, addWavers, thinCrowd, fullCrowd, clearCrowd } from './crowd.js';
 import { ART, loadModels, repaint as repaintKit, has } from './models.js';
-import { loadSfx, silence } from './sfx.js';
+import { loadSfx, loadMusic, silence } from './sfx.js';
 import { LEVELS, STAR_TIMES, SKINS, buildRoute, rng } from './levels.js';
 
 /* ---------------- data ---------------- */
@@ -203,8 +203,22 @@ function buildPath(pts) {
 }
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// Free what a map or a vehicle made for itself (geometry, materials, canvas textures); the shared kit models stay.
+const KEEP = new Set();
+function keepArt() { for (const a of Object.values(ART)) { if (!a) continue; KEEP.add(a.geo); KEEP.add(a.mat); if (a.map) KEEP.add(a.map); a.wheels?.forEach((w) => KEEP.add(w.geo)); } }
+function disposeTree(root) {
+  root.traverse((o) => {
+    if (o.geometry && !KEEP.has(o.geometry)) o.geometry.dispose();
+    if (o.isInstancedMesh) o.dispose();
+    for (const m of [].concat(o.material || [])) {
+      if (KEEP.has(m)) continue;
+      for (const k of ['map', 'emissiveMap', 'alphaMap']) if (m[k] && !KEEP.has(m[k])) m[k].dispose();
+      m.dispose();
+    }
+  });
+}
 function buildMap(ch) {
-  if (world) { scene.remove(world); world.traverse((o) => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
+  if (world) { scene.remove(world); disposeTree(world); }
   world = new THREE.Group();
   scene.add(world);
   const th = ch.theme;
@@ -332,7 +346,7 @@ function layout(ch) {
     const L = ch.lvl, size = 7 * (L?.scale || 1);
     let line, R = Math.random;
     if (!L || L.classic) { // the original Sky Rush line
-      const curve = new THREE.CatmullRomCurve3(SKYP.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+      const curve = new THREE.CatmullRomCurve3((L?.cut ? SKYP.slice(0, L.cut) : SKYP).map((p) => new THREE.Vector3(...p)), false, 'centripetal');
       for (let k = 0; k < ch.hoops; k++) {
         const u = k / (ch.hoops - 1), p = curve.getPointAt(u), n = curve.getTangentAt(u);
         p.y = clamp(p.y, heightAt(p.x, p.z) + 16, 150);
@@ -1096,7 +1110,7 @@ function stepFly(t, dt, inp) {
     if (t.speed > 26) t.wingT = Math.min(1, t.wingT + dt * 2.2);
     if (t.speed > 36) {
       t.grounded = false; t.pitch = 0.16;
-      if (t.isPlayer && state !== 'menu' && state !== 'done') { pop('Lift off!'); Sound.boost(); shake = Math.max(shake, 0.35); }
+      if (t.isPlayer && state !== 'menu' && state !== 'done') { if (time < 1.1) setTimeout(() => pop('Lift off!'), (1.1 - time) * 1000); else pop('Lift off!'); Sound.boost(); shake = Math.max(shake, 0.35); }
       for (let k = 0; k < 18; k++) { const a = rand(0, 6.28); dust.emit(t.pos.x + Math.cos(a) * 2.2, t.pos.y + 0.2, t.pos.z + Math.sin(a) * 2.2, Math.cos(a) * 9, rand(0.5, 3), Math.sin(a) * 9, _c.set(M.ch.theme.sand), rand(0.6, 1.1), 0.4); }
     }
   } else {
@@ -1173,7 +1187,7 @@ const daily = dailyGoal('mt', [
   { text: 'Score 7,000 in the Big Air Show', ch: 2, test: (q) => q.id === 'air' && q.v >= 7000 },
   { text: 'Beat Goliath', ch: 5, test: (q) => q.id === 'boss' && q.stars === 3 },
   { text: 'Smash 18 things in Car Crush', ch: 1, test: (q) => q.id === 'crush' && crushed >= 18 },
-  { text: 'Fly Sky Rush level 4 in under 40 seconds', ch: 6, lvl: 4, test: (q) => q.lvl === 4 && q.v && q.v <= 40 },
+  { text: 'Fly Sky Rush level 4 in under 28 seconds', ch: 6, lvl: 4, test: (q) => q.lvl === 4 && q.v && q.v <= 28 },
   { text: 'Get all 3 stars on Sky Rush level 3', ch: 6, lvl: 3, test: (q) => q.lvl === 3 && q.stars === 3 },
 ]);
 const chalStars = () => Object.values(store.get('mt-best', {})).reduce((n, v) => n + (v.stars || 0), 0);
@@ -1242,9 +1256,9 @@ let skyLvl = skyNext();
 const starTimes = (L) => STAR_TIMES[L.n - 1] || [Math.round(L.rings * (L.gap || 100) / 46 + 8), Math.round(L.rings * (L.gap || 100) / 56 + 5)];
 const TIPS = {
   steer: ['Steer through the rings with A D. Height is automatic.', 'Steer through the rings with the arrows. Height is automatic.'],
-  climb: ['High and low rings: W climbs, S dives.', 'High and low rings: hold DIVE to drop lower.'],
+  climb: ['High and low rings: W climbs, S dives under the arch.', 'High and low rings: hold DIVE to drop under the arch.'],
+  spires: ['Weave between the rock spires. Let go and flight assist lines up each ring.'],
   boost: ['Pink rings give a free boost. Space boosts too.', 'Pink rings give a free boost. NITRO boosts too.'],
-  assist: ['Let go of the keys: flight assist lines up each ring.'],
   arch: ['Stay low and fly under the rock arch!'],
   move: ['Some rings slide. Aim where they are going.'],
   night: ['Night flight: follow the glowing rings and the arrow.'],
@@ -1359,7 +1373,7 @@ function aiInput(t, dt) {
 
 /* ---------------- flow ---------------- */
 function setup(menu) {
-  trucks.forEach((t) => scene.remove(t.root));
+  const old = trucks.map((t) => t.root);
   const ch = CH();
   buildMap(ch);
   trucks = [];
@@ -1367,6 +1381,7 @@ function setup(menu) {
   if (ch.id === 'boss') { const t = makeTruck(BOSS); t.skill = 0.965; trucks.push(t); }
   trucks.sort(() => Math.random() - 0.5);
   player = ch.id === 'sky' && state !== 'garage' ? makeFlyer({ ...VOLT, ...skinOf(), name: VOLT.name }) : makeTruck(lookFor(TRUCKS, truckIdx)); player.isPlayer = true; trucks.push(player);
+  old.forEach((r) => { scene.remove(r); disposeTree(r); }); // after the new ones exist, so their shaders are still warm
   if (ch.map === 'track') {
     const p = M.path;
     trucks.forEach((t, i) => { const back = 7 + Math.floor(i / 2) * 6, k = p.N - back, o = i % 2 ? 5 : -5; place(t, p.P[k].x + p.R[k][0] * o, p.P[k].z + p.R[k][1] * o, p.H[k]); t.idx = k; t.lap = -1; t.prog = -back; t.lane = t.laneTo = o; });
@@ -1402,7 +1417,8 @@ const engineKind = () => (CH().id === 'sky' ? 'jet' : 'truck');
 const starsFor = (n) => starRow(n);
 function dailyHtml() {
   const n = daily.streak, g = daily.goal;
-  return `<b>${I.cal} Today</b><span>${g.text}</span><i>${daily.done ? `${I.check} Done` : `+1 ${I.star}`}${n > 0 ? ` · ${I.fire} ${n}` : ''}</i>`;
+  const locked = g.lvl && !daily.done && g.lvl > skyOpen();
+  return `<b>${I.cal} Today</b><span>${g.text}</span><i>${daily.done ? `${I.check} Done` : locked ? `${I.lock} Unlock level ${g.lvl} first` : `+1 ${I.star}`}${n > 0 ? ` · ${I.fire} ${n}` : ''}</i>`;
 }
 function showMenu() {
   Portal.playStop(); guide.hide(); skyGuide.hide();
@@ -1417,7 +1433,7 @@ const fmtSec = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padSta
 const fmtBest = (ch, v) => (ch.id === 'jump' ? v.toFixed(1) + ' m' : ['crush', 'air'].includes(ch.id) ? v.toLocaleString('en') + ' pts' : fmtTime(v));
 function renderMenu() {
   const b = store.get('mt-best', {}), d = skyData();
-  $('total').textContent = `${chalStars()} / ${CHALS.length * 3}`; $('daily').innerHTML = dailyHtml();
+  $('total').innerHTML = `${I.star} ${skyStars(d)} / ${NL * 3} Sky Rush · ${chalStars() - (store.get('mt-best', {}).sky?.stars || 0)} / ${(CHALS.length - 1) * 3} challenges`; $('daily').innerHTML = dailyHtml();
   $('chalOpts').innerHTML = CHALS.map((c, i) => `<button class="opt ${i === chIdx ? 'on' : ''}" data-i="${i}" title="${c.note}"><span class="ci">${CH_ICON[c.id]}</span><b>${c.name}</b><span class="stars">${c.id === 'sky' ? `${starRow(1, 1)} ${skyStars(d)} / ${NL * 3}` : starsFor(b[c.id]?.stars || 0)}</span></button>`).join('');
   const ch = CHALS[chIdx], best = b[ch.id]?.v, sky = ch.id === 'sky';
   if (sky) { const n = skyNext(d), L = LEVELS[n - 1]; $('goName').textContent = 'Play Sky Rush'; $('goNote').textContent = `Level ${n} · ${L.name}${d.s[n - 1] ? ` · best ${fmtTime(d.t[n - 1])}` : ''}`; } else { $('goName').textContent = 'Play ' + ch.name; $('goNote').textContent = best != null ? `${ch.note} · best ${fmtBest(ch, best)}` : ch.note; }
@@ -1439,7 +1455,7 @@ function renderLevels(msg) {
   $('lvGrid').innerHTML = LEVELS.map((L) => {
     const n = L.n, lk = n > open, st = d.s[n - 1];
     return `<button title="${lk ? 'Locked' : `${L.name}${d.t[n - 1] ? ' · best ' + fmtTime(d.t[n - 1]) : ''}`}" class="lv ${L.theme}${L.showcase ? ' show' : ''}${n === next ? ' next' : ''}${lk ? ' locked' : ''}" data-n="${n}" aria-label="Level ${n}: ${L.name}${lk ? ', locked' : `, ${st} stars`}">`
-      + `<b>${lk ? I.lock : n}</b>${lk ? '<small>locked</small>' : starRow(st)}</button>`;
+      + `<b>${n}${lk ? `<span class="lk">${I.lock}</span>` : ''}</b>${lk ? '' : starRow(st)}<small class="nm">${L.name}</small></button>`;
   }).join('');
   const up = SKINS.find((k) => k.need > total);
   $('lvSkins').innerHTML = SKINS.map((k, i) => { const lk = total < k.need; return `<button class="sk${k === skin ? ' on' : ''}${lk ? ' locked' : ''}" data-k="${i}" style="--c:${hex(k.color)};--t:${hex(k.trim)}" aria-label="${k.name}${lk ? `, needs ${k.need} stars` : ''}" title="${k.name}${lk ? ` · ${k.need} ★` : ''}">${lk ? I.lock : ''}</button>`; }).join('');
@@ -1456,7 +1472,7 @@ $('levels').addEventListener('click', (e) => {
     const i = +k.dataset.k, d = skyData(), total = skyStars(d);
     if (total < SKINS[i].need) { Sound.hit(0.3); return renderLevels(`Earn ${SKINS[i].need} ${I.star} in Sky Rush to unlock <b>${SKINS[i].name}</b> (you have ${total})`); }
     Sound.pick(); saveSky({ ...d, skin: i }); renderLevels();
-    if (state === 'menu' && CH().id === 'sky') { const old = player; scene.remove(old.root); player = makeFlyer({ ...VOLT, ...skinOf(), name: VOLT.name }); player.isPlayer = true; trucks = [player]; Object.assign(player, { pos: old.pos, q: old.q, yaw: old.yaw, pitch: old.pitch, bank: old.bank, speed: old.speed, grounded: old.grounded, wingT: old.wingT, vel: old.vel, nitro: old.nitro }); }
+    if (state === 'menu' && CH().id === 'sky') { const old = player; scene.remove(old.root); disposeTree(old.root); player = makeFlyer({ ...VOLT, ...skinOf(), name: VOLT.name }); player.isPlayer = true; trucks = [player]; Object.assign(player, { pos: old.pos, q: old.q, yaw: old.yaw, pitch: old.pitch, bank: old.bank, speed: old.speed, grounded: old.grounded, wingT: old.wingT, vel: old.vel, nitro: old.nitro }); }
   }
 });
 $('lvBack').addEventListener('click', () => { Sound.ensure(); Sound.pick(); $('levels').hidden = true; showMenu(); });
@@ -1486,7 +1502,7 @@ function renderGarage() {
   if (document.activeElement !== $('gNum')) $('gNum').value = look.num;
 }
 function repaint() { // swap the truck model in place
-  const old = player; scene.remove(old.root);
+  const old = player; scene.remove(old.root); disposeTree(old.root);
   player = makeTruck(lookFor(TRUCKS, truckIdx)); player.isPlayer = true; player.idx = old.idx; trucks = [player];
   place(player, old.pos.x, old.pos.z, headingOf(old)); renderGarage();
 }
@@ -1601,10 +1617,15 @@ function showResult() {
 function setPaused(p) {
   if (!['play', 'count'].includes(state)) return;
   paused = p; $('pause').hidden = !p; keys.clear(); p ? Portal.playStop() : Portal.playStart();
-  if (p) { Sound.engineOff(); Sound.stopMusic(); silence(true); } else { silence(false); Sound.engineOn(engineKind()); Sound.startMusic(); last = performance.now(); }
+  // the sound hold keeps audio off until Resume, even if the player taps the pause screen or comes back to the tab
+  if (p) { Sound.engineOff(); Sound.stopMusic(); Sound.setHold(true); silence(true); } else { Sound.setHold(false); silence(false); Sound.engineOn(engineKind()); Sound.startMusic(); last = performance.now(); }
 }
 const pick = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; fn(+b.dataset.i); Sound.ensure(); Sound.pick(); showMenu(); });
-$('daily').addEventListener('click', () => { chIdx = daily.goal.ch; store.set('mt-ch', chIdx); if (daily.goal.lvl && daily.goal.lvl <= skyOpen()) skyLvl = daily.goal.lvl; Sound.ensure(); Sound.pick(); showMenu(); });
+$('daily').addEventListener('click', () => {
+  const g = daily.goal; chIdx = g.ch; store.set('mt-ch', chIdx); Sound.ensure(); Sound.pick();
+  if (g.lvl && !daily.done && g.lvl <= skyOpen()) { skyLvl = g.lvl; start(); return; } // a Sky Rush level goal: straight into that level
+  showMenu();
+});
 pick('chalOpts', (i) => { chIdx = i; store.set('mt-ch', i); });
 pick('truckOpts', (i) => { truckIdx = i; store.set('mt-truck', i); });
 $('go').addEventListener('click', () => { if (chIdx === SKY) skyLvl = skyNext(); start(); });
@@ -1703,7 +1724,7 @@ function update(dt) {
   M.hoops.forEach((h, i) => {
     if (h.move) { const m = h.move, k = Math.sin(skyT * m.w + m.ph); h.p.copy(h.p0).addScaledVector(h.side, m.ax * k).addScaledVector(h.up, m.ay * Math.cos(skyT * m.w + m.ph)); h.g.position.copy(h.p); }
     const demo = !['play', 'count', 'over'].includes(state), now = i === gate && !demo, c = now && !h.boost ? RING_NEXT : h.col;
-    h.g.visible = (i >= gate || demo || h.pulse > 0) && !((state === 'done' || state === 'menu') && h.p.distanceTo(camera.position) < 90); // never let a ring fill the menu or result shot
+    h.g.visible = (i >= gate || demo || h.pulse > 0) && !(player.grounded && i > gate + 2) && !((state === 'done' || state === 'menu') && h.p.distanceTo(camera.position) < 90); // never let a ring fill the menu or result shot
     h.mat.color.copy(bright(c, now ? 1.9 : 1.4)); h.fill.color.set(c); h.fill.opacity = now ? 0.16 + 0.08 * Math.sin(skyT * 6) : 0.06; h.spin.rotation.z += dt * (h.boost ? 2 : 0.6);
     if (h.pulse > 0) { h.pulse -= dt; h.g.scale.setScalar((h.size / 7) * (1 + 0.28 * (1 - h.pulse / 0.35))); h.fill.opacity = h.pulse * 1.2; h.mat.color.copy(bright(c, 2.4 * h.pulse / 0.35)); if (h.pulse <= 0) h.g.scale.setScalar(h.size / 7); }
   });
@@ -1848,7 +1869,8 @@ function frame(now) {
   }
   if (!hold) gfx.render(paused ? 0 : dt);
 }
-Promise.all([loadModels(), loadSfx()]).catch(() => {}).finally(() => { showMenu(); requestAnimationFrame(boot); });
+// models and sound effects first (both time out on a slow line); the music streams in after the menu is up
+Promise.all([loadModels(), loadSfx()]).catch(() => {}).finally(() => { keepArt(); showMenu(); requestAnimationFrame(boot); loadMusic(); });
 function boot(t) {
   frame(t); $('load')?.remove(); Portal.loaded();
   // On portals every player lands straight in gameplay (the CrazyGames QA check fails on a menu): new players in the

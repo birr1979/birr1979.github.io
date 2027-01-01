@@ -107,12 +107,19 @@ export function setupRenderer(canvas, scene, camera, opts = {}) {
 export const Sound = (() => {
   let ctx = null, master = null, musicGain = null, fx = null, engine = null, musicTimer = null, step = 0, nextT = 0;
   let muted = Portal.getItem('arena-mute') === '1', duck = false;
+  // hold: set by a game while its pause screen is up, so no tap (e.g. on the pause screen itself) and no tab return
+  // brings the sound back before Resume. gestured: no audio context is made before the player's first tap or key
+  // (browsers refuse it and log a warning).
+  let hold = false, gestured = false;
+  const activated = () => gestured || navigator.userActivation?.hasBeenActive === true;
+  const ready = [];
+  let musicWant = false, engineWant = null; // asked for before the first tap: started as soon as the sound is ready
   const level = () => (muted || duck || Portal.siteMuted ? 0 : 0.55);
   let musicOn = false;
   function ensure() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
+      if (!AC || !activated()) return null;
       ctx = new AC();
       master = ctx.createGain();
       master.gain.value = level();
@@ -122,8 +129,10 @@ export const Sound = (() => {
       musicGain.gain.value = 0.4 * settings.music;
       musicGain.connect(master);
       fx = ctx.createGain(); fx.gain.value = settings.sfx; fx.connect(master);
+      if (hold) ctx.suspend().catch(() => {});
+      queueMicrotask(() => { if (musicWant) startMusic(); if (engineWant) engineOn(engineWant); ready.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); });
     }
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running' && !hold) ctx.resume().catch(() => {});
     return ctx;
   }
   function tone(f, d, type = 'square', v = 0.15, slide = 0, when = 0, dest) {
@@ -186,7 +195,9 @@ export const Sound = (() => {
     engine = { src, f, g, tw, tg, kind: 'truck', o1: src, o2: tw };
   }
   function engineOn(kind = 'car') {
-    if (!ctx || engine) return;
+    if (!ctx) { engineWant = kind; return; }
+    engineWant = null;
+    if (engine) return;
     if (kind === 'truck') return v8();
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o1.type = 'sawtooth'; o2.type = kind === 'car' ? 'square' : 'sawtooth';
@@ -215,6 +226,7 @@ export const Sound = (() => {
     engine.g.gain.setTargetAtTime(0.05 + x * 0.06 + boost * 0.03, t, 0.1);
   }
   function engineOff() {
+    engineWant = null;
     if (!engine) return;
     const e = engine; engine = null;
     e.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
@@ -242,12 +254,14 @@ export const Sound = (() => {
     }
   }
   function startMusic() {
-    if (!ensure() || musicOn) return;
+    if (!ensure()) { musicWant = true; return; }
+    musicWant = false;
+    if (musicOn) return;
     musicOn = true;
     nextT = ctx.currentTime + 0.05;
     musicTimer = setInterval(schedule, 60);
   }
-  function stopMusic() { musicOn = false; clearInterval(musicTimer); musicTimer = null; }
+  function stopMusic() { musicWant = false; musicOn = false; clearInterval(musicTimer); musicTimer = null; }
   function setMuted(m) {
     muted = m;
     Portal.setItem('arena-mute', m ? '1' : '0');
@@ -264,19 +278,25 @@ export const Sound = (() => {
   let unlocked = false;
   const unlock = () => {
     try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
+    gestured = true;
     if (!ctx) ensure();
     if (!ctx) return;
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running' && !hold) ctx.resume().catch(() => {});
     if (!unlocked) {
       unlocked = true;
       try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0); } catch { /* fine */ }
     }
   };
   for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'click']) addEventListener(ev, (e) => { if (e.isTrusted) unlock(); }, { capture: true, passive: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running' && unlocked) ctx.resume().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running' && unlocked && !hold) ctx.resume().catch(() => {}); });
   return {
     ensure, tone, noise, engineOn, setEngine, engineOff, startMusic, stopMusic,
     get muted() { return muted; }, setMuted,
+    // Pause screens: setHold(true) suspends the sound and keeps it off until setHold(false) (Resume).
+    get hold() { return hold; },
+    setHold(on) { hold = !!on; if (!ctx) return; if (hold) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } else if (activated() && ctx.state !== 'running') ctx.resume().catch(() => {}); },
+    // Runs once the audio context exists (after the first tap or key), e.g. to start music for a game that began without one.
+    whenReady(f) { if (ctx) f(); else ready.push(f); },
     get ctx() { return ctx; }, get bus() { return fx; }, get musicBus() { return musicGain; },   // for games that build their own sound graphs
     volumes() { if (ctx) { musicGain.gain.setTargetAtTime(0.4 * settings.music, ctx.currentTime, 0.03); fx.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.03); } },
     crowd: (v = 1) => { // a crowd shouting "whoa": many voices gliding up then down, through vowel formants, plus a little breath
@@ -560,7 +580,7 @@ export function dailyGoal(id, goals) {
   };
 }
 // Count a results-screen button down and press it, so the results card is not a place to stop. Any tap or key on the
-// screen stops the count; nothing counts while the tab is hidden. Returns a function that cancels the count.
+// screen stops the count; nothing counts while the tab is hidden or the game frame has lost focus. Returns a function that cancels the count.
 export function autoNext(btn, secs = 8) {
   const screen = btn.closest('.screen'), base = btn.textContent;
   const own = getComputedStyle(btn).backgroundImage; // keep the button's own colours under the progress fill
@@ -573,8 +593,10 @@ export function autoNext(btn, secs = 8) {
   };
   paint();
   t = setInterval(() => {
-    if (document.hidden) return;
     if (screen?.hidden) return stop();
+    // hold the count while the page is hidden, the frame has lost focus (portal rule: nothing starts while the
+    // player is away) or a pause screen or the sound hold is up; it carries on once the player is back
+    if (document.hidden || !document.hasFocus() || Sound.hold || document.querySelector('#pause:not([hidden])')) return;
     if (--left <= 0) { stop(); btn.click(); } else paint();
   }, 1000);
   screen?.addEventListener('pointerdown', stop, true); addEventListener('keydown', stop, true);
