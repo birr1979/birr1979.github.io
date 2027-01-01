@@ -1,0 +1,193 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const $ = (id) => document.getElementById(id);
+const show = (id, on) => { $(id).hidden = !on; };
+
+if (firebaseConfig.projectId.startsWith("FIREBASE_")) {
+  document.querySelector("main").innerHTML = '<section class="card center"><h1>Almost ready</h1><p>The Firebase settings haven\'t been added to this page yet.</p></section>';
+  throw new Error("Firebase config missing");
+}
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// Same defaults as the iPhone app.
+const DEFAULT_LIMITS = {
+  childName: "Nati", gameLabel: "FC Mobile", sessionMinutes: 30, dailyMaxMinutes: 60, breakMinutes: 60,
+  bonusMinutes: 15, maxBonusPerDay: 30, paused: false,
+  gameSites: ["birrprotech.com", "birr1979.github.io", "gamepix.com", "itch.io"],
+  onlyAllowedSites: false, allowedSites: ["google.com", "wikipedia.org", "khanacademy.org"],
+};
+const DEFAULT_ACTIVITIES = [
+  { name: "Homework", emoji: "📚", weekdays: [2, 3, 4, 5, 6], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true },
+  { name: "Soccer practice", emoji: "⚽", weekdays: [3, 5], hour: 17, minute: 30, durationMinutes: 90, blocksGames: true },
+  { name: "Language class", emoji: "🗣️", weekdays: [7], hour: 10, minute: 0, durationMinutes: 60, blocksGames: true },
+  { name: "Church class", emoji: "⛪", weekdays: [1], hour: 10, minute: 0, durationMinutes: 120, blocksGames: true },
+].map((a) => ({ id: crypto.randomUUID().toUpperCase(), ...a }));
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+
+let familyId = null;
+let saved = null;       // last config saved from the web
+let deviceConfig = null; // what the phone reported
+let formLoaded = false;
+
+$("signIn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => alert(e.message));
+$("signOut").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (user) => {
+  show("who", !!user); show("signedOut", !user); show("noFamily", false); show("app", false);
+  if (!user) return;
+  $("whoName").textContent = user.email;
+  const found = await getDocs(query(collection(db, "families"), where("owner", "==", user.uid)));
+  if (found.empty) { show("noFamily", true); return; }
+  openFamily(found.docs[0].id, found.docs[0].data());
+});
+
+$("createFamily").onclick = async () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(20));
+  const id = Array.from(bytes, (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("").replace(/(.{5})(?!$)/g, "$1-");
+  const data = { owner: auth.currentUser.uid, createdAt: Date.now(), config: "" };
+  await setDoc(doc(db, "families", id), data);
+  openFamily(id, data);
+};
+
+function openFamily(id, data) {
+  familyId = id;
+  show("noFamily", false); show("app", true);
+  $("code").textContent = id;
+  saved = data.config ? JSON.parse(data.config) : null;
+  if (saved) fillForm(saved);
+  onSnapshot(doc(db, "families", id, "device", "status"), (snap) => {
+    if (!snap.exists()) return;
+    const d = snap.data();
+    const status = d.status ? JSON.parse(d.status) : null;
+    deviceConfig = d.config ? JSON.parse(d.config) : null;
+    if (status) renderStatus(status);
+    if (!formLoaded && deviceConfig) fillForm(deviceConfig);
+  });
+  if (!saved) setTimeout(() => { if (!formLoaded) fillForm({}); }, 2500);
+}
+
+function renderStatus(s) {
+  $("state").textContent = s.state;
+  const pct = s.totalMinutes ? Math.min(100, (s.usedMinutes / s.totalMinutes) * 100) : 0;
+  $("barFill").style.width = pct + "%";
+  $("usage").textContent = `${s.usedMinutes} of ${s.totalMinutes} game minutes used today` + (s.bonusMinutes ? ` (includes ${s.bonusMinutes} bonus)` : "");
+  const mins = Math.round((Date.now() - s.updatedAt) / 60000);
+  $("lastSeen").textContent = mins < 1 ? "Phone seen just now" : `Phone seen ${mins < 60 ? mins + " min" : Math.round(mins / 60) + " h"} ago`;
+  const w = [];
+  if (!s.agreementSigned) w.push("The rules aren't signed yet, so games stay locked.");
+  if (!s.gameApps) w.push("No game app chosen on the phone yet.");
+  $("warnings").textContent = w.join(" ");
+}
+
+function fillForm(cfg) {
+  formLoaded = true;
+  const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
+  for (const k of ["childName", "gameLabel", "sessionMinutes", "dailyMaxMinutes", "breakMinutes", "bonusMinutes", "maxBonusPerDay"]) $(k).value = l[k];
+  $("paused").checked = l.paused;
+  $("onlyAllowedSites").checked = l.onlyAllowedSites;
+  $("gameSites").value = l.gameSites.join("\n");
+  $("allowedSites").value = l.allowedSites.join("\n");
+  toggleAllowed();
+  $("activities").replaceChildren();
+  (cfg.activities || DEFAULT_ACTIVITIES).forEach(addActivityRow);
+  const rules = cfg.rules && cfg.rules.length ? cfg.rules : defaultRules(l);
+  $("rules").value = rules.join("\n");
+  $("parentPromise").value = cfg.parentPromise || "I will be fair, explain any change to these rules, and give you more freedom as you show responsibility.";
+}
+
+function defaultRules(l) {
+  return [
+    `I can play ${l.gameLabel} and game websites for up to ${l.sessionMinutes} minutes at a time and ${l.dailyMaxMinutes} minutes a day.`,
+    `After each game session I take a ${l.breakMinutes}-minute break and do something else.`,
+    "Homework, church class, language class and soccer practice come first. Games stay locked during them.",
+    `When I finish my homework, I can ask for ${l.bonusMinutes} bonus minutes.`,
+    "I will not try to get around the limits or use someone else's phone to play.",
+    "If I keep these rules, I will get more freedom over time.",
+  ];
+}
+
+function toggleAllowed() { show("allowedWrap", $("onlyAllowedSites").checked); }
+$("onlyAllowedSites").onchange = toggleAllowed;
+
+function addActivityRow(a) {
+  const row = $("activityTpl").content.firstElementChild.cloneNode(true);
+  row.dataset.id = a.id || crypto.randomUUID().toUpperCase();
+  row.querySelector(".emoji").value = a.emoji;
+  row.querySelector(".name").value = a.name;
+  row.querySelector(".time").value = `${String(a.hour).padStart(2, "0")}:${String(a.minute).padStart(2, "0")}`;
+  row.querySelector(".dur").value = a.durationMinutes;
+  row.querySelector(".blocks").checked = a.blocksGames !== false;
+  const days = row.querySelector(".days");
+  DAY_LETTERS.forEach((letter, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = letter; b.dataset.day = i + 1;
+    b.title = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i];
+    if (a.weekdays.includes(i + 1)) b.classList.add("on");
+    b.onclick = () => b.classList.toggle("on");
+    days.append(b);
+  });
+  row.querySelector(".remove").onclick = () => row.remove();
+  $("activities").append(row);
+}
+$("addActivity").onclick = () => addActivityRow({ name: "New activity", emoji: "⭐", weekdays: [2], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true });
+
+const lines = (id) => $(id).value.split("\n").map((s) => s.trim()).filter(Boolean);
+const num = (id) => Math.max(0, parseInt($(id).value, 10) || 0);
+
+function readForm() {
+  const activities = [...document.querySelectorAll("#activities .activity")].map((row) => {
+    const [hour, minute] = row.querySelector(".time").value.split(":").map(Number);
+    return {
+      id: row.dataset.id,
+      name: row.querySelector(".name").value.trim() || "Activity",
+      emoji: row.querySelector(".emoji").value.trim() || "⭐",
+      weekdays: [...row.querySelectorAll(".days .on")].map((b) => Number(b.dataset.day)),
+      hour: hour || 0, minute: minute || 0,
+      durationMinutes: Math.max(15, parseInt(row.querySelector(".dur").value, 10) || 60),
+      blocksGames: row.querySelector(".blocks").checked,
+    };
+  });
+  return {
+    limits: {
+      childName: $("childName").value.trim() || "Nati", gameLabel: $("gameLabel").value.trim() || "FC Mobile",
+      sessionMinutes: Math.max(5, num("sessionMinutes")), dailyMaxMinutes: Math.max(15, num("dailyMaxMinutes")),
+      breakMinutes: num("breakMinutes"), bonusMinutes: num("bonusMinutes"), maxBonusPerDay: num("maxBonusPerDay"),
+      paused: $("paused").checked, gameSites: lines("gameSites"),
+      onlyAllowedSites: $("onlyAllowedSites").checked, allowedSites: lines("allowedSites"),
+    },
+    activities,
+    rules: lines("rules"),
+    parentPromise: $("parentPromise").value.trim(),
+  };
+}
+
+async function write(cfg, message) {
+  await updateDoc(doc(db, "families", familyId), { config: JSON.stringify(cfg), updatedAt: Date.now() });
+  saved = cfg;
+  $("saveMsg").textContent = message;
+}
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const cfg = { ...(saved || {}), ...readForm(), version: Date.now() };
+  await write(cfg, "Saved ✅ The phone picks it up next time Nati Time is open.");
+};
+
+$("bonus").onclick = async () => {
+  if (!saved) { alert("Save your settings once first."); return; }
+  await write({ ...saved, bonusAt: Date.now() }, "Bonus sent ✅");
+};
+
+$("lockToday").onclick = async () => {
+  if (!saved) { alert("Save your settings once first."); return; }
+  if (!confirm("Lock games for the rest of today?")) return;
+  await write({ ...saved, lockTodayAt: Date.now() }, "Games locked for today ✅");
+};
+
+$("copyCode").onclick = () => navigator.clipboard.writeText(familyId);

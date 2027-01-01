@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Family Phone Time · Parent admin</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">⚽ Family Phone Time</a>
+    <div id="who" class="who" hidden><span id="whoName"></span> <button id="signOut" class="link">Sign out</button></div>
+  </header>
+
+  <main>
+    <section id="signedOut" class="card center" hidden>
+      <h1>Parent admin</h1>
+      <p>Change game time, the weekly schedule, game websites and the family rules for Nati Time from any browser.</p>
+      <button id="signIn" class="btn primary">Sign in with Google</button>
+      <p class="muted small">Only the parent who created the family link can see or change it.</p>
+    </section>
+
+    <section id="noFamily" class="card center" hidden>
+      <h1>Link your child's phone</h1>
+      <p>Create a link code, then enter it on the child's iPhone in Nati Time → gear → PIN → Web admin.</p>
+      <button id="createFamily" class="btn primary">Create link code</button>
+    </section>
+
+    <div id="app" hidden>
+      <section class="card">
+        <div class="row between">
+          <h2>Today</h2>
+          <span id="lastSeen" class="muted small"></span>
+        </div>
+        <p id="state" class="state">Waiting for the phone to connect…</p>
+        <div class="bar"><div id="barFill"></div></div>
+        <p id="usage" class="muted small"></p>
+        <p id="warnings" class="warn small"></p>
+        <div class="row wrap">
+          <button id="bonus" class="btn">Give bonus time</button>
+          <button id="lockToday" class="btn danger">Lock games for today</button>
+        </div>
+        <p class="muted small">Changes reach the phone the next time Nati Time is open (it checks every minute while open).</p>
+      </section>
+
+      <form id="form">
+        <section class="card">
+          <h2>Game time</h2>
+          <div class="grid">
+            <label>Child's name <input id="childName" required></label>
+            <label>Game name <input id="gameLabel" required></label>
+            <label>Session (minutes) <input id="sessionMinutes" type="number" min="5" max="120" step="5" required></label>
+            <label>Daily max (minutes) <input id="dailyMaxMinutes" type="number" min="15" max="300" step="5" required></label>
+            <label>Break after a session (minutes) <input id="breakMinutes" type="number" min="0" max="240" step="5" required></label>
+            <label>Homework bonus (minutes) <input id="bonusMinutes" type="number" min="0" max="60" step="5" required></label>
+            <label>Max bonus a day (minutes) <input id="maxBonusPerDay" type="number" min="0" max="120" step="5" required></label>
+          </div>
+          <label class="check"><input id="paused" type="checkbox"> Pause all limits</label>
+        </section>
+
+        <section class="card">
+          <h2>Websites</h2>
+          <label>Game websites <span class="muted small">(open only during game time, one per line)</span>
+            <textarea id="gameSites" rows="4"></textarea></label>
+          <label class="check"><input id="onlyAllowedSites" type="checkbox"> Block every other website</label>
+          <label id="allowedWrap">Always-allowed websites <span class="muted small">(one per line)</span>
+            <textarea id="allowedSites" rows="4"></textarea></label>
+        </section>
+
+        <section class="card">
+          <div class="row between"><h2>Weekly schedule</h2><button type="button" id="addActivity" class="btn small-btn">+ Add</button></div>
+          <p class="muted small">Games stay locked during activities marked "Lock games". Reminders go out 15 minutes before.</p>
+          <div id="activities"></div>
+        </section>
+
+        <section class="card">
+          <h2>Our rules</h2>
+          <p class="muted small">Changing the rules asks both of you to sign again on the phone. Games stay locked until you do.</p>
+          <label>Child's promises <span class="muted small">(one per line)</span>
+            <textarea id="rules" rows="7"></textarea></label>
+          <label>Parent's promise <textarea id="parentPromise" rows="2"></textarea></label>
+        </section>
+
+        <div class="savebar">
+          <span id="saveMsg" class="muted small"></span>
+          <button type="submit" class="btn primary">Save changes</button>
+        </div>
+      </form>
+
+      <section class="card">
+        <h2>Link code</h2>
+        <p>Enter this on the child's iPhone: Nati Time → gear → PIN → Web admin.</p>
+        <code id="code" class="code"></code>
+        <button id="copyCode" class="btn small-btn">Copy</button>
+        <p class="muted small">Keep it private. Anyone with the code can read the schedule.</p>
+      </section>
+    </div>
+  </main>
+
+  <template id="activityTpl">
+    <div class="activity">
+      <input class="emoji" maxlength="4" aria-label="Emoji">
+      <input class="name" aria-label="Activity name" required>
+      <div class="days"></div>
+      <label class="inline">Starts <input class="time" type="time" required></label>
+      <label class="inline">Minutes <input class="dur" type="number" min="15" max="300" step="15" required></label>
+      <label class="inline check"><input class="blocks" type="checkbox"> Lock games</label>
+      <button type="button" class="remove link" aria-label="Remove">Remove</button>
+    </div>
+  </template>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
