@@ -20,7 +20,7 @@ const DEFAULT_LIMITS = {
   childName: "Your child", gameLabel: "Games", sessionMinutes: 30, dailyMaxMinutes: 60, breakMinutes: 60,
   bonusMinutes: 15, maxBonusPerDay: 30, paused: false,
   gameSites: ["birrprotech.com", "birr1979.github.io", "gamepix.com", "itch.io"],
-  onlyAllowedSites: false, allowedSites: ["google.com", "wikipedia.org", "khanacademy.org"],
+  onlyAllowedSites: true, allowedSites: ["google.com", "wikipedia.org", "khanacademy.org"],
 };
 const DEFAULT_ACTIVITIES = [
   { name: "Homework", emoji: "📚", weekdays: [2, 3, 4, 5, 6], hour: 16, minute: 0, durationMinutes: 60, blocksGames: true },
