@@ -521,3 +521,11 @@ $("installBtn").onclick = async () => {
 window.addEventListener("appinstalled", () => { show("installBtn", false); toast("Installed ✅ Open Family Time from your home screen."); });
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone) show("iosHint", true);
+
+// ---------- Refresh (an installed app has no browser reload button) ----------
+$("refreshBtn").onclick = async () => {
+  if (isDirty() && !(await confirmBox("Discard unsaved changes?", "Refreshing reloads the saved settings.", "Refresh"))) return;
+  $("refreshBtn").classList.add("spin");
+  formLoaded = false; // skip the unsaved-changes warning, the parent already chose
+  location.reload();
+};
