@@ -196,6 +196,9 @@ function renderStatus(s) {
   const warnings = [];
   if (!s.agreementSigned) warnings.push(["✍️", "The rules aren't signed yet, so games stay locked. Sign below or on the phone."]);
   if (!s.gameApps) warnings.push(["🎮", "No game app chosen on the phone yet (Nati Time → ⚙️ → Apps)."]);
+  if (s.screenTimeOK === false) warnings.push(["🚨", "Screen Time permission is OFF on the phone, so nothing is blocked. Open Nati Time on his phone and approve it again."]);
+  if (s.limitsPaused) warnings.push(["⏸️", "All limits are paused right now. They turn back on by themselves after 2 hours or at midnight."]);
+  if (s.pinFailsToday >= 3) warnings.push(["🔑", `Someone typed a wrong parent PIN ${s.pinFailsToday} times today on the phone.`]);
   $("warnings").replaceChildren(...warnings.map(([icon, text]) => {
     const div = document.createElement("div"); div.className = "callout";
     const i = document.createElement("span"); i.textContent = icon;
