@@ -198,6 +198,7 @@ function renderStatus(s) {
   if (!s.gameApps) warnings.push(["🎮", "No game app chosen on the phone yet (Nati Time → ⚙️ → Apps)."]);
   if (s.screenTimeOK === false) warnings.push(["🚨", "Screen Time permission is OFF on the phone, so nothing is blocked. Open Nati Time on his phone and approve it again."]);
   if (s.limitsPaused) warnings.push(["⏸️", "All limits are paused right now. They turn back on by themselves after 2 hours or at midnight."]);
+  if (s.gamesAlsoAllowed > 0) warnings.push(["🎮", `${s.gamesAlsoAllowed} game app(s) are also in "Always allowed" on the phone. They stay timed, but untick them there (Nati Time → ⚙️ → Apps) to keep the lists clean.`]);
   if (s.pinFailsToday >= 3) warnings.push(["🔑", `Someone typed a wrong parent PIN ${s.pinFailsToday} times today on the phone.`]);
   $("warnings").replaceChildren(...warnings.map(([icon, text]) => {
     const div = document.createElement("div"); div.className = "callout";
